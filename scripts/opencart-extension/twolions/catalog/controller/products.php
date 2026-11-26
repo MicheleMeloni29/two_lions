@@ -82,10 +82,26 @@ class Products extends \Opencart\System\Engine\Controller {
 
         if ($filterCategory !== '' && strtolower($filterCategory) !== 'all') {
             $cleanCat = str_replace('-', '%', strtolower($filterCategory));
-            $sql .= " AND (LOWER(cd.name) LIKE '%" . $this->db->escape($cleanCat) . "%' OR LOWER(cd.name) LIKE '%" . $this->db->escape(strtolower($filterCategory)) . "%') ";
+            $escapedCleanCat = $this->db->escape($cleanCat);
+            $escapedRawCat = $this->db->escape(strtolower($filterCategory));
+            $sql .= " AND (
+                LOWER(REPLACE(cd.name, '&', 'and')) LIKE '%" . $escapedCleanCat . "%'
+                OR LOWER(cd.name) LIKE '%" . $escapedRawCat . "%'
+                OR EXISTS (
+                    SELECT 1
+                    FROM `" . DB_PREFIX . "category_path` cp
+                    INNER JOIN `" . DB_PREFIX . "category_description` cpd
+                        ON (cp.path_id = cpd.category_id AND cpd.language_id = '" . (int)$languageId . "')
+                    WHERE cp.category_id = c.category_id
+                      AND (
+                          LOWER(REPLACE(cpd.name, '&', 'and')) LIKE '%" . $escapedCleanCat . "%'
+                          OR LOWER(cpd.name) LIKE '%" . $escapedRawCat . "%'
+                      )
+                )
+            ) ";
         }
 
-        $sql .= " ORDER BY p.sort_order ASC, p.product_id DESC";
+        $sql .= " ORDER BY p.sort_order ASC, p.product_id DESC, c.parent_id DESC";
 
         $query = $this->db->query($sql);
         $rows = $query->rows;

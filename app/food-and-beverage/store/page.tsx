@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getOpenCartProducts } from "@/lib/opencart";
 import FoodBeverageStoreContent from "./FoodBeverageStoreContent";
 
 export const metadata: Metadata = {
@@ -7,6 +8,9 @@ export const metadata: Metadata = {
     "Two Lions Food & Beverage Store: vetrina digitale per linee food, beverage, coffee, wine, gifting e canali retail, horeca ed export.",
 };
 
-export default function FoodBeverageStorePage() {
-  return <FoodBeverageStoreContent />;
+export default async function FoodBeverageStorePage() {
+  const liveProducts = await getOpenCartProducts({
+    category: "food-and-beverage",
+  });
+  return <FoodBeverageStoreContent liveProducts={liveProducts} />;
 }

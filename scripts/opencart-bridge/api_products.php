@@ -170,13 +170,30 @@ try {
     ];
 
     if ($filterCategory !== '' && strtolower($filterCategory) !== 'all') {
-        $sql .= " AND (LOWER(cd.name) LIKE :cat OR LOWER(cd.name) LIKE :cat2) ";
         $cleanCat = str_replace('-', '%', strtolower($filterCategory));
+        $sql .= " AND (
+            LOWER(REPLACE(cd.name, '&', 'and')) LIKE :cat
+            OR LOWER(cd.name) LIKE :cat2
+            OR EXISTS (
+                SELECT 1
+                FROM `{$dbPrefix}category_path` cp
+                INNER JOIN `{$dbPrefix}category_description` cpd
+                    ON (cp.path_id = cpd.category_id AND cpd.language_id = :language_id_cp)
+                WHERE cp.category_id = c.category_id
+                  AND (
+                      LOWER(REPLACE(cpd.name, '&', 'and')) LIKE :cat_cp
+                      OR LOWER(cpd.name) LIKE :cat2_cp
+                  )
+            )
+        ) ";
         $params['cat'] = '%' . $cleanCat . '%';
         $params['cat2'] = '%' . strtolower($filterCategory) . '%';
+        $params['language_id_cp'] = $languageId;
+        $params['cat_cp'] = '%' . $cleanCat . '%';
+        $params['cat2_cp'] = '%' . strtolower($filterCategory) . '%';
     }
 
-    $sql .= " ORDER BY p.sort_order ASC, p.product_id DESC";
+    $sql .= " ORDER BY p.sort_order ASC, p.product_id DESC, c.parent_id DESC";
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);

@@ -26,7 +26,7 @@ export default function StoreCatalogContent({
     if (!liveProducts || liveProducts.length === 0) {
       return content.products;
     }
-    return content.products.map((localProd) => {
+    const mergedLocal = content.products.map((localProd) => {
       const match = liveProducts.find((lp) => lp.slug === localProd.slug);
       if (!match) return localProd;
       return {
@@ -38,7 +38,23 @@ export default function StoreCatalogContent({
         imageSrc: match.imageSrc || localProd.imageSrc,
       };
     });
+    const localSlugs = new Set(content.products.map((p) => p.slug));
+    const extraLive = liveProducts.filter((lp) => !localSlugs.has(lp.slug));
+    return [...mergedLocal, ...extraLive];
   }, [content.products, liveProducts]);
+
+  const categories = useMemo(() => {
+    if (content.categories.length > 0) {
+      return content.categories;
+    }
+    return Array.from(
+      new Set(
+        products
+          .map((product) => product.category?.trim())
+          .filter((category): category is string => Boolean(category))
+      )
+    );
+  }, [content.categories, products]);
 
   const cartProducts = useMemo(() => {
     const base = getAllStoreProducts(lang);
@@ -89,7 +105,7 @@ export default function StoreCatalogContent({
             sortLabel={content.sortLabel}
             filterLabel={content.filterLabel}
             sortOptions={content.sortOptions}
-            categories={content.categories}
+            categories={categories}
             products={products}
           />
         </div>

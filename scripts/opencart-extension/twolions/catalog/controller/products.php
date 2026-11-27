@@ -188,7 +188,9 @@ class Products extends \Opencart\System\Engine\Controller {
             if (!empty($row['image'])) {
                 $imageSrc = $httpServer . 'image/' . ltrim($row['image'], '/');
             } else {
-                if (stripos($slug, 'two-lions') !== false || stripos($slug, 'for-man') !== false) {
+                if (stripos($slug, 'birra') !== false || stripos($slug, 'beer') !== false || stripos($row['name'], 'beer') !== false) {
+                    $imageSrc = '/Food&Beverage/birra_sfondo_mare.png';
+                } elseif (stripos($slug, 'two-lions') !== false || stripos($slug, 'for-man') !== false) {
                     $imageSrc = '/Parfum_Bottles/TwoLions_forMan.jpg';
                 } elseif (stripos($slug, 'pour-homme') !== false) {
                     $imageSrc = '/Parfum_Bottles/Cagliari_pourHomme.jpeg';
@@ -201,7 +203,7 @@ class Products extends \Opencart\System\Engine\Controller {
                 }
             }
 
-            // Costruzione opzioni formato (es. 50 ml, 10 ml)
+            // Costruzione opzioni formato (es. 50 ml, 10 ml o 33cl, 50cl)
             $formats = [];
             if (!empty($productOptions[$pId])) {
                 foreach ($productOptions[$pId] as $opt) {
@@ -251,7 +253,7 @@ class Products extends \Opencart\System\Engine\Controller {
             ];
         }
 
-        // Ordinamento rigoroso per la categoria Parfum
+        // Ordinamento rigoroso per la categoria Parfum o Food & Beverage (Birra)
         if ($filterCategory === '' || stripos($filterCategory, 'parfum') !== false) {
             usort($formattedProducts, function($a, $b) {
                 $getOrder = function($item) {
@@ -261,6 +263,19 @@ class Products extends \Opencart\System\Engine\Controller {
                     if (stripos($n, 'homme') !== false || stripos($s, 'homme') !== false) return 2;
                     if (stripos($n, 'unisex') !== false || stripos($s, 'unisex') !== false) return 3;
                     if (stripos($n, 'two lions') !== false || stripos($s, 'two-lions') !== false || stripos($n, 'man') !== false) return 4;
+                    return 99;
+                };
+                return $getOrder($a) - $getOrder($b);
+            });
+        } elseif (stripos($filterCategory, 'food') !== false || stripos($filterCategory, 'birr') !== false || stripos($filterCategory, 'beer') !== false) {
+            usort($formattedProducts, function($a, $b) {
+                $getOrder = function($item) {
+                    $n = strtolower($item['name'] ?? '');
+                    $s = strtolower($item['slug'] ?? '');
+                    if (stripos($n, 'weisse') !== false || stripos($n, 'wheat') !== false || stripos($s, 'weisse') !== false) return 1;
+                    if (stripos($n, 'lager') !== false || stripos($n, 'lagher') !== false || stripos($s, 'lager') !== false) return 2;
+                    if (stripos($n, 'ipa') !== false || stripos($n, 'pale ale') !== false || stripos($s, 'lpa') !== false) return 3;
+                    if (stripos($n, 'blanche') !== false || stripos($n, 'white') !== false || stripos($s, 'blanche') !== false) return 4;
                     return 99;
                 };
                 return $getOrder($a) - $getOrder($b);

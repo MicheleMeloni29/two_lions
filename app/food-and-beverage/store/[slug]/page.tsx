@@ -12,10 +12,16 @@ type ProductPageProps = {
 
 export async function generateStaticParams() {
   const live = await getOpenCartProducts({ category: "food-and-beverage" });
-  const staticSlugs = storePageContent.it.products.flatMap((product) => [
-    { slug: product.slug },
-    ...(product.formats?.map((f) => ({ slug: f.slug })) ?? []),
-  ]);
+  const staticSlugs = [
+    ...storePageContent.it.products.flatMap((product) => [
+      { slug: product.slug },
+      ...(product.formats?.map((f) => ({ slug: f.slug })) ?? []),
+    ]),
+    // Alias di sicurezza per il link IPA
+    { slug: "twolions-birra-ipa" },
+    { slug: "twolions-birra-ipa-33cl" },
+    { slug: "twolions-birra-ipa-50cl" },
+  ];
 
   if (live && live.length > 0) {
     const liveSlugs = live.flatMap((p) => [

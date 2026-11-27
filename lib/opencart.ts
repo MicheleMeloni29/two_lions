@@ -20,6 +20,17 @@ const OPENCART_API_URL =
 const OPENCART_API_SECRET =
   process.env.OPENCART_API_SECRET || "TwoLions_LiveSecret_2026_KeySecure";
 
+function parseOpenCartPrice(raw: string): { price: string; amountCents: number } {
+  const numeric = raw.replace(/[^0-9.,]/g, "").replace(",", ".");
+  const value = Number.parseFloat(numeric);
+  if (!Number.isFinite(value) || value <= 0) {
+    return { price: "00,00€", amountCents: 0 };
+  }
+  const amountCents = Math.round(value * 100);
+  const price = `${value.toFixed(2).replace(".", ",")}€`;
+  return { price, amountCents };
+}
+
 function sortPerfumes(products: StoreProduct[]): StoreProduct[] {
   const getOrder = (item: StoreProduct) => {
     const n = item.name.toLowerCase();
@@ -27,7 +38,25 @@ function sortPerfumes(products: StoreProduct[]): StoreProduct[] {
     if (n.includes("femme") || s.includes("femme")) return 1;
     if (n.includes("homme") || s.includes("homme")) return 2;
     if (n.includes("unisex") || s.includes("unisex")) return 3;
-    if (n.includes("two lions") || s.includes("two-lions") || n.includes("man")) return 4;
+    if (n.includes("two lions") || s.includes("two-lions") || n.includes("man"))
+      return 4;
+    return 99;
+  };
+  return [...products].sort((a, b) => getOrder(a) - getOrder(b));
+}
+
+function sortBeers(products: StoreProduct[]): StoreProduct[] {
+  const getOrder = (item: StoreProduct) => {
+    const n = item.name.toLowerCase();
+    const s = item.slug.toLowerCase();
+    if (n.includes("weisse") || n.includes("wheat") || s.includes("weisse"))
+      return 1;
+    if (n.includes("lager") || n.includes("lagher") || s.includes("lager"))
+      return 2;
+    if (n.includes("ipa") || n.includes("pale ale") || s.includes("lpa"))
+      return 3;
+    if (n.includes("blanche") || s.includes("white") || s.includes("blanche"))
+      return 4;
     return 99;
   };
   return [...products].sort((a, b) => getOrder(a) - getOrder(b));
@@ -58,7 +87,8 @@ async function fetchLiveOpenCartStoreParfums(
 
       if (!res.ok) continue;
       const html = await res.text();
-      const regex = /<div class="product-thumb">([\s\S]*?)<\/form>\s*<\/div>\s*<\/div>/g;
+      const regex =
+        /<div class="product-thumb">([\s\S]*?)<\/form>\s*<\/div>\s*<\/div>/g;
       let match;
 
       while ((match = regex.exec(html)) !== null) {
@@ -75,15 +105,30 @@ async function fetchLiveOpenCartStoreParfums(
         seen.add(ocId);
 
         const rawName = nameMatch[1].trim();
-        const rawDesc = descMatch ? descMatch[1].replace(/<[^>]+>/g, " ").trim() : "";
-        const rawPrice = priceMatch ? priceMatch[1].trim() : "00,00€";
+        const nLower = rawName.toLowerCase();
+        // Escludi le birre trovate via search=LIONS dalla lista profumi
+        if (
+          nLower.includes("beer") ||
+          nLower.includes("birra") ||
+          nLower.includes("weisse") ||
+          nLower.includes("lager") ||
+          nLower.includes("lagher") ||
+          nLower.includes("blanche")
+        ) {
+          continue;
+        }
 
-        // Determinazione slug e fallback immagini
+        const rawDesc = descMatch
+          ? descMatch[1].replace(/<[^>]+>/g, " ").trim()
+          : "";
+        const { price, amountCents } = parseOpenCartPrice(
+          priceMatch ? priceMatch[1].trim() : "00,00€"
+        );
+
         let slug = "parfum-product";
         let imageSrc = imgMatch ? imgMatch[1] : "";
         let baseId = `PF-${ocId}`;
 
-        const nLower = rawName.toLowerCase();
         if (nLower.includes("femme")) {
           slug = "cagliari-pour-femme-rosso";
           baseId = "PF-CAG-FEMME";
@@ -107,10 +152,11 @@ async function fetchLiveOpenCartStoreParfums(
           slug,
           category: "Parfum",
           name: rawName,
-          amountCents: 0,
-          price: rawPrice.includes("$0.00") ? "00,00€" : rawPrice,
+          amountCents,
+          price,
           isDiscounted: false,
-          shortDescription: rawDesc.slice(0, 160) + (rawDesc.length > 160 ? "..." : ""),
+          shortDescription:
+            rawDesc.slice(0, 160) + (rawDesc.length > 160 ? "..." : ""),
           fullDescription: [rawDesc],
           imageSrc,
           imageAlt: rawName,
@@ -148,6 +194,129 @@ async function fetchLiveOpenCartStoreParfums(
   return sortPerfumes(parsedProducts);
 }
 
+async function fetchLiveOpenCartStoreBeers(
+  lang: "it" | "en" = "it"
+): Promise<StoreProduct[]> {
+  const languageParam = lang === "en" ? "en-gb" : "it-it";
+  const urls = [
+    `${OPENCART_API_URL}/index.php?route=product/category&path=59_62&language=${languageParam}`,
+    `${OPENCART_API_URL}/index.php?route=product/category&path=59&language=${languageParam}`,
+    `${OPENCART_API_URL}/index.php?route=product/search&search=WEISSE&language=${languageParam}`,
+  ];
+
+  const seen = new Set<string>();
+  const parsedProducts: StoreProduct[] = [];
+  const categoryLabel = lang === "it" ? "Birra" : "Beer";
+
+  for (const url of urls) {
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: { Accept: "text/html" },
+        next: { revalidate: 60, tags: ["opencart-food-and-beverage"] },
+      });
+      clearTimeout(timeout);
+
+      if (!res.ok) continue;
+      const html = await res.text();
+      const regex =
+        /<div class="product-thumb">([\s\S]*?)<\/form>\s*<\/div>\s*<\/div>/g;
+      let match;
+
+      while ((match = regex.exec(html)) !== null) {
+        const chunk = match[1];
+        const idMatch = chunk.match(/product_id=(\d+)/);
+        const nameMatch = chunk.match(/<h4><a [^>]*>([^<]+)<\/a><\/h4>/);
+        const imgMatch = chunk.match(/<img [^>]*src="([^"]+)"/);
+        const descMatch = chunk.match(/<p>([\s\S]*?)<\/p>/);
+        const priceMatch = chunk.match(/class="price-new">([^<]+)<\/span>/);
+
+        if (!idMatch || !nameMatch) continue;
+        const ocId = idMatch[1];
+        if (seen.has(ocId)) continue;
+        seen.add(ocId);
+
+        const rawName = nameMatch[1].trim();
+        const nLower = rawName.toLowerCase();
+        const rawDesc = descMatch
+          ? descMatch[1].replace(/<[^>]+>/g, " ").trim()
+          : "";
+        const { price, amountCents } = parseOpenCartPrice(
+          priceMatch ? priceMatch[1].trim() : "00,00€"
+        );
+
+        let slug = `food-product-${ocId}`;
+        let baseId = `FB-${ocId}`;
+        if (nLower.includes("weisse") || nLower.includes("wheat")) {
+          slug = "twolions-birra-weisse";
+          baseId = "FB-BEER-WEISSE";
+        } else if (nLower.includes("lager") || nLower.includes("lagher")) {
+          slug = "twolions-birra-lager";
+          baseId = "FB-BEER-LAGER";
+        } else if (nLower.includes("ipa") || nLower.includes("pale ale")) {
+          slug = "twolions-birra-lpa";
+          baseId = "FB-BEER-IPA";
+        } else if (nLower.includes("blanche") || nLower.includes("white")) {
+          slug = "twolions-birra-blanche";
+          baseId = "FB-BEER-BLANCHE";
+        }
+
+        const rawImg = imgMatch ? imgMatch[1] : "";
+        const hasRealImage =
+          rawImg.length > 0 && !/no_image|placeholder/i.test(rawImg);
+        const imageSrc = hasRealImage
+          ? rawImg
+          : "/Food&Beverage/birra_sfondo_mare.png";
+
+        parsedProducts.push({
+          id: baseId,
+          slug,
+          category: categoryLabel,
+          name: rawName,
+          amountCents,
+          price,
+          isDiscounted: false,
+          shortDescription:
+            rawDesc.slice(0, 160) + (rawDesc.length > 160 ? "..." : ""),
+          fullDescription: [rawDesc],
+          imageSrc,
+          imageAlt: rawName,
+          formats: [
+            {
+              id: `${baseId}-33CL`,
+              slug: `${slug}-33cl`,
+              label: "33 cl",
+              price,
+              amountCents,
+              isDiscounted: false,
+              inStock: amountCents > 0,
+              quantity: 50,
+            },
+            {
+              id: `${baseId}-50CL`,
+              slug: `${slug}-50cl`,
+              label: "50 cl",
+              price,
+              amountCents,
+              isDiscounted: false,
+              inStock: amountCents > 0,
+              quantity: 50,
+            },
+          ],
+          inStock: amountCents > 0,
+          quantity: 100,
+        });
+      }
+    } catch {
+      // Ignora errori di rete temporanei
+    }
+  }
+
+  return sortBeers(parsedProducts);
+}
+
 /**
  * Recupera i prodotti direttamente dall'installazione OpenCart.
  * In caso di errore o server non raggiungibile, restituisce null per permettere
@@ -181,7 +350,10 @@ export async function getOpenCartProducts(
         },
         next: {
           revalidate,
-          tags: ["opencart-products", ...(category ? [`opencart-${category}`] : [])],
+          tags: [
+            "opencart-products",
+            ...(category ? [`opencart-${category}`] : []),
+          ],
         },
         signal: controller.signal,
       });
@@ -190,7 +362,11 @@ export async function getOpenCartProducts(
 
       if (res.ok) {
         const data = (await res.json()) as OpenCartApiResponse;
-        if (data.success && Array.isArray(data.products) && data.products.length > 0) {
+        if (
+          data.success &&
+          Array.isArray(data.products) &&
+          data.products.length > 0
+        ) {
           let mapped: StoreProduct[] = data.products.map((p) => ({
             id: p.id,
             slug: p.slug,
@@ -206,15 +382,26 @@ export async function getOpenCartProducts(
             imageSrc: p.imageSrc,
             imageAlt: p.imageAlt || p.name,
             formats: p.formats,
-            inStock: typeof p.inStock === "boolean" ? p.inStock : (p.quantity ? p.quantity > 0 : true),
+            inStock:
+              typeof p.inStock === "boolean"
+                ? p.inStock
+                : p.quantity
+                  ? p.quantity > 0
+                  : true,
             quantity: typeof p.quantity === "number" ? p.quantity : 0,
           }));
 
           if (!category || category.toLowerCase() === "parfum") {
             mapped = sortPerfumes(mapped);
+          } else if (category.toLowerCase() === "food-and-beverage") {
+            mapped = sortBeers(mapped);
           }
+
           if (slug) {
-            mapped = mapped.filter((p) => p.slug === slug || p.formats?.some((f) => f.slug === slug));
+            mapped = mapped.filter(
+              (p) =>
+                p.slug === slug || p.formats?.some((f) => f.slug === slug)
+            );
           }
           return mapped;
         }
@@ -224,8 +411,39 @@ export async function getOpenCartProducts(
     }
   }
 
+  const normalizedCategory = category?.toLowerCase();
+  const normalizedSlug = slug?.toLowerCase() || "";
+
+  // Fallback per Food & Beverage (Birre) dalla vetrina pubblica live di OpenCart
+  if (
+    normalizedCategory === "food-and-beverage" ||
+    (!normalizedCategory &&
+      (normalizedSlug.includes("birra") || normalizedSlug.includes("beer")))
+  ) {
+    try {
+      const liveBeers = await fetchLiveOpenCartStoreBeers(lang);
+      if (liveBeers && liveBeers.length > 0) {
+        if (slug) {
+          const matchSlug =
+            normalizedSlug === "twolions-birra-ipa"
+              ? "twolions-birra-lpa"
+              : normalizedSlug;
+          const filtered = liveBeers.filter(
+            (p) =>
+              p.slug.toLowerCase() === matchSlug ||
+              p.formats?.some((f) => f.slug.toLowerCase() === matchSlug)
+          );
+          return filtered.length > 0 ? filtered : null;
+        }
+        return liveBeers;
+      }
+    } catch {
+      // Fallback su null per consentire il fallback statico locale
+    }
+  }
+
   // Fallback per categoria "parfum": estrae in tempo reale dalla vetrina pubblica live di OpenCart
-  if (!category || category.toLowerCase() === "parfum") {
+  if (!normalizedCategory || normalizedCategory === "parfum") {
     try {
       const liveParfums = await fetchLiveOpenCartStoreParfums(lang);
       if (liveParfums && liveParfums.length > 0) {
@@ -233,7 +451,7 @@ export async function getOpenCartProducts(
           const filtered = liveParfums.filter(
             (p) => p.slug === slug || p.formats?.some((f) => f.slug === slug)
           );
-          return filtered.length > 0 ? filtered : liveParfums;
+          return filtered.length > 0 ? filtered : null;
         }
         return liveParfums;
       }
@@ -252,7 +470,14 @@ export async function getOpenCartProductBySlug(
   slug: string,
   lang: "it" | "en" = "it"
 ): Promise<StoreProduct | null> {
-  const products = await getOpenCartProducts({ slug, lang });
+  const s = slug.toLowerCase();
+  const inferredCategory =
+    s.includes("birra") || s.includes("beer") ? "food-and-beverage" : "parfum";
+  const products = await getOpenCartProducts({
+    category: inferredCategory,
+    slug,
+    lang,
+  });
   if (products && products.length > 0) {
     return products[0];
   }

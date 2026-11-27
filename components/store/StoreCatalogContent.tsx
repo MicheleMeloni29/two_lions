@@ -15,6 +15,53 @@ type StoreCatalogContentProps = {
   liveProducts?: StoreProduct[] | null;
 };
 
+function mergeFormats(
+  localFormats: StoreProduct["formats"],
+  liveFormats: StoreProduct["formats"]
+) {
+  if (!liveFormats || liveFormats.length === 0) return localFormats;
+  if (!localFormats || localFormats.length === 0) return liveFormats;
+
+  return localFormats.map((lf) => {
+    const normLabel = lf.label.replace(/\s+/g, "").toLowerCase();
+    const matchFmt = liveFormats.find(
+      (inf) => inf.label.replace(/\s+/g, "").toLowerCase() === normLabel
+    );
+    return matchFmt
+      ? {
+          ...lf,
+          price: matchFmt.price || lf.price,
+          amountCents: matchFmt.amountCents ?? lf.amountCents,
+          inStock: matchFmt.inStock ?? lf.inStock,
+          quantity: matchFmt.quantity ?? lf.quantity,
+        }
+      : lf;
+  });
+}
+
+function resolveDisplayPrice(
+  product: StoreProduct,
+  lang: "it" | "en"
+): { price: string; amountCents: number } {
+  if (product.amountCents > 0) {
+    return { price: product.price, amountCents: product.amountCents };
+  }
+  const pricedFormats = (product.formats ?? []).filter(
+    (f) => f.amountCents > 0
+  );
+  if (pricedFormats.length > 0) {
+    const minFmt = pricedFormats.reduce((min, cur) =>
+      cur.amountCents < min.amountCents ? cur : min
+    );
+    const prefix = lang === "it" ? "Da " : "From ";
+    return {
+      price: `${prefix}${minFmt.price}`,
+      amountCents: minFmt.amountCents,
+    };
+  }
+  return { price: product.price, amountCents: product.amountCents };
+}
+
 export default function StoreCatalogContent({
   contentByLanguage,
   storeBasePath,
@@ -26,22 +73,42 @@ export default function StoreCatalogContent({
     if (!liveProducts || liveProducts.length === 0) {
       return content.products;
     }
+    const matchedLiveSlugs = new Set<string>();
     const mergedLocal = content.products.map((localProd) => {
-      const match = liveProducts.find((lp) => lp.slug === localProd.slug);
+      const match = liveProducts.find(
+        (lp) => lp.slug === localProd.slug || lp.id === localProd.id
+      );
       if (!match) return localProd;
-      return {
+      matchedLiveSlugs.add(match.slug);
+      const mergedFormats = mergeFormats(localProd.formats, match.formats);
+      const mergedBase: StoreProduct = {
         ...localProd,
         price: match.price,
         amountCents: match.amountCents,
         quantity: match.quantity,
         inStock: match.inStock,
         imageSrc: match.imageSrc || localProd.imageSrc,
+        formats: mergedFormats,
+      };
+      const resolved = resolveDisplayPrice(mergedBase, lang);
+      return {
+        ...mergedBase,
+        price: resolved.price,
+        amountCents: resolved.amountCents,
       };
     });
-    const localSlugs = new Set(content.products.map((p) => p.slug));
-    const extraLive = liveProducts.filter((lp) => !localSlugs.has(lp.slug));
+    const extraLive = liveProducts
+      .filter((lp) => !matchedLiveSlugs.has(lp.slug))
+      .map((lp) => {
+        const resolved = resolveDisplayPrice(lp, lang);
+        return {
+          ...lp,
+          price: resolved.price,
+          amountCents: resolved.amountCents,
+        };
+      });
     return [...mergedLocal, ...extraLive];
-  }, [content.products, liveProducts]);
+  }, [content.products, lang, liveProducts]);
 
   const categories = useMemo(() => {
     if (content.categories.length > 0) {

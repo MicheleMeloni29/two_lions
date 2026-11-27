@@ -14,7 +14,7 @@ const productCopy: Record<"it" | "en", ProductCopy[]> = {
     {
       baseId: "PF-CAG-FEMME",
       baseSlug: "cagliari-pour-femme-rosso",
-      name: "Cagliari pour femme ROSSO",
+      name: "Cagliari pour femme - ROSSO",
       description:
         "Raffinata, luminosa e magnetica con tocchi floreali e agrumati di Sardegna. Una presenza indimenticabile.",
       fullDescription: [
@@ -30,7 +30,7 @@ const productCopy: Record<"it" | "en", ProductCopy[]> = {
     {
       baseId: "PF-CAG-HOMME",
       baseSlug: "cagliari-pour-homme-blu",
-      name: "Cagliari pour homme BLU",
+      name: "Cagliari pour homme - BLU",
       description:
         "Un accordo nobile e deciso, tra note marine e legni mediterranei. L'eleganza fiera dell'uomo Two Lions.",
       fullDescription: [
@@ -50,7 +50,7 @@ const productCopy: Record<"it" | "en", ProductCopy[]> = {
     {
       baseId: "PF-CAG-UNISEX",
       baseSlug: "cagliari-unisex-rossoblu",
-      name: "Cagliari unisex ROSSOBLU",
+      name: "Cagliari unisex - ROSSOBLU",
       description:
         "Un'essenza fresca e avvolgente che fonde brezza costiera e macchia mediterranea. Identità e armonia senza confini.",
       fullDescription: [
@@ -70,7 +70,7 @@ const productCopy: Record<"it" | "en", ProductCopy[]> = {
     {
       baseId: "PF-TL-MAN",
       baseSlug: "two-lions-for-man",
-      name: "TWO LIONS for man",
+      name: "Two Lions - FOR MAN",
       description:
         "Eleganza, carattere e seduzione. Una fragranza maschile dalla raffinata identità legnosa: apertura fresca con bergamotto e ribes nero, cuore nobile di betulla e patchouli, fondo caldo di ambra grigia e vaniglia.",
       fullDescription: [
@@ -92,7 +92,7 @@ const productCopy: Record<"it" | "en", ProductCopy[]> = {
     {
       baseId: "PF-CAG-FEMME",
       baseSlug: "cagliari-pour-femme-rosso",
-      name: "Cagliari pour femme ROSSO",
+      name: "Cagliari pour femme - ROSSO",
       description:
         "Refined, luminous, and magnetic with floral and citrus Sardinian touches. An unforgettable presence.",
       fullDescription: [
@@ -108,7 +108,7 @@ const productCopy: Record<"it" | "en", ProductCopy[]> = {
     {
       baseId: "PF-CAG-HOMME",
       baseSlug: "cagliari-pour-homme-blu",
-      name: "Cagliari pour homme BLU",
+      name: "Cagliari pour homme - BLU",
       description:
         "A noble and decisive accord of marine notes and Mediterranean woods. The proud elegance of the Two Lions man.",
       fullDescription: [
@@ -128,7 +128,7 @@ const productCopy: Record<"it" | "en", ProductCopy[]> = {
     {
       baseId: "PF-CAG-UNISEX",
       baseSlug: "cagliari-unisex-rossoblu",
-      name: "Cagliari unisex ROSSOBLU",
+      name: "Cagliari unisex - ROSSOBLU",
       description:
         "A fresh and enveloping essence blending coastal breeze and Mediterranean scrub. Identity and harmony without boundaries.",
       fullDescription: [
@@ -149,7 +149,7 @@ const productCopy: Record<"it" | "en", ProductCopy[]> = {
     {
       baseId: "PF-TL-MAN",
       baseSlug: "two-lions-for-man",
-      name: "TWO LIONS for man",
+      name: "Two Lions - FOR MAN",
       description:
         "Elegance, character, and seduction. A masculine fragrance with a refined woody identity: fresh opening of bergamot and blackcurrant, noble heart of birch and patchouli, warm base of ambergris and vanilla.",
       fullDescription: [
@@ -222,7 +222,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
     addToCartLabel: "Acquista",
     addedToCartLabel: "Aggiunto",
     openProductLabel: "Vedi prodotto",
-    chooseFormatLabel: "Scegli formato",
+    chooseFormatLabel: "Acquista",
     formatLabel: "Formato",
     backToStoreLabel: "Torna allo store",
     detailLabel: "Descrizione completa",
@@ -253,7 +253,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
     addToCartLabel: "Buy now",
     addedToCartLabel: "Added",
     openProductLabel: "View product",
-    chooseFormatLabel: "Choose size",
+    chooseFormatLabel: "Buy now",
     formatLabel: "Size",
     backToStoreLabel: "Back to store",
     detailLabel: "Full description",

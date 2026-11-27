@@ -147,7 +147,7 @@ export default function StoreCartDropdown({
                       href={`${product.storeBasePath}/${product.slug}`}
                       className="min-w-0 space-y-2"
                     >
-                      <p className="font-change-serif-bold text-[0.95rem] uppercase leading-[1.08] tracking-[0.02em] text-[color:var(--color-primary)]">
+                      <p className="font-change-serif-bold text-[0.95rem] leading-[1.08] tracking-[0.02em] text-[color:var(--color-primary)]">
                         {product.name}
                       </p>
                       <div className="flex items-center justify-between gap-3 text-[11px] uppercase tracking-[0.18em] text-[color:var(--color-secondary)]">

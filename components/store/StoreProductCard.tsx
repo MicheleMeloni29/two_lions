@@ -18,7 +18,7 @@ export default function StoreProductCard({
   addToCartLabel,
   addedToCartLabel,
   openProductLabel,
-  chooseFormatLabel = "Scegli formato",
+  chooseFormatLabel = "Acquista",
 }: StoreProductCardProps) {
   const productHref = `${productBasePath}/${product.slug}`;
   const hasMultipleFormats = Boolean(
@@ -43,7 +43,7 @@ export default function StoreProductCard({
         </div>
 
         <div className="flex flex-1 flex-col justify-between gap-2 pt-3 md:gap-3 md:pt-4">
-          <h3 className="font-change-serif-bold line-clamp-2 text-center text-[0.82rem] uppercase leading-[1.15] tracking-[0.02em] text-[color:var(--color-primary)] transition-colors duration-300 group-hover:text-[color:var(--color-thirdary)] sm:text-[0.95rem] md:line-clamp-none md:text-[1.12rem] md:leading-[1.08] md:tracking-[0.03em]">
+          <h3 className="font-change-serif-bold line-clamp-2 text-center text-[0.82rem] leading-[1.15] tracking-[0.02em] text-[color:var(--color-primary)] transition-colors duration-300 group-hover:text-[color:var(--color-thirdary)] sm:text-[0.95rem] md:line-clamp-none md:text-[1.12rem] md:leading-[1.08] md:tracking-[0.03em]">
             {product.name}
           </h3>
           <p className="font-change-serif-bold mt-auto text-center text-[1.15rem] leading-none tracking-[0.01em] text-[color:var(--color-thirdary)] sm:text-[1.35rem] md:text-[1.7rem]">

@@ -262,51 +262,35 @@ export default function StoreProductDetailContent({
     notFound();
   }
 
-  const isParfum = storeBasePath.includes("parfum");
-  const isFoodBeverage = storeBasePath.includes("food-and-beverage");
-
-  const imageBadge = isParfum
-    ? "Eau de Parfum"
-    : isFoodBeverage
-      ? lang === "it"
-        ? "Birra Artigianale"
-        : "Craft Beer"
-      : product.category;
-
-  const eyebrowLabel = isParfum
-    ? "Two Lions • Haute Parfumerie"
-    : isFoodBeverage
-      ? "Two Lions • Food & Beverage"
-      : "Two Lions • Sport Collection";
-
-  const craftBadgeTitle =
-    lang === "it" ? "Made in Italy" : "Italian Craft";
-  const craftBadgeSubtitle = isParfum
-    ? lang === "it"
-      ? "Essenze Pregiate"
-      : "Haute Parfumerie"
-    : isFoodBeverage
-      ? lang === "it"
-        ? "Filiera Sarda"
-        : "Sardinian Craft"
-      : lang === "it"
-        ? "Qualità Ufficiale"
-        : "Official Gear";
-
-  const priceSubcaption = isParfum
-    ? lang === "it"
-      ? "IVA inclusa • Confezione Luxury Two Lions"
-      : "VAT included • Luxury Two Lions Box"
-    : isFoodBeverage
-      ? lang === "it"
-        ? "IVA inclusa • Birra Artigianale Non Filtrata"
-        : "VAT included • Unfiltered Craft Beer"
-      : lang === "it"
-        ? "IVA inclusa"
-        : "VAT included";
-
   const { badges, specSectionTitle, specCards, storyParagraphs } =
     parseProductDetails(product.fullDescription, lang);
+
+  const renderProductHeading = (asMainHeading: boolean) => {
+    const TitleTag = asMainHeading ? "h1" : "div";
+    return (
+      <div className="space-y-3">
+        <TitleTag
+          {...(!asMainHeading ? { role: "heading", "aria-level": 1 } : {})}
+          className="font-change-serif-bold text-[1.85rem] leading-[1.06] tracking-[0.015em] text-[color:var(--color-primary)] sm:text-[2.6rem] md:text-[3.2rem]"
+        >
+          {product.name}
+        </TitleTag>
+
+        {badges.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {badges.map((badge) => (
+              <span
+                key={badge}
+                className="inline-flex items-center border border-[color:var(--color-primary)]/15 bg-neutral-50 px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.15em] text-[color:var(--color-primary)] sm:text-[11px]"
+              >
+                {badge}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <main className="min-h-screen bg-white text-primary">
@@ -333,8 +317,8 @@ export default function StoreProductDetailContent({
 
       <section className="px-3.5 pb-16 pt-24 sm:px-6 sm:pb-20 sm:pt-28 md:px-8 md:pb-24 md:pt-32 xl:px-14 xl:pb-28 xl:pt-36">
         <div className="mx-auto max-w-7xl">
-          {/* Pulsante Torna allo Store per Mobile */}
-          <div className="mb-5 xl:hidden">
+          {/* Mobile/Tablet (< xl): prima Torna allo Store + Titolo + Pillole */}
+          <div className="mb-5 space-y-5 xl:hidden">
             <Link
               href={storeBasePath}
               className="inline-flex w-fit items-center gap-2.5 border border-[color:var(--color-primary)]/15 bg-white px-3.5 py-2.5 text-[11px] font-medium uppercase tracking-[0.2em] text-[color:var(--color-primary)] transition hover:border-[color:var(--color-primary)] hover:bg-[color:var(--color-primary)] hover:text-white"
@@ -342,58 +326,22 @@ export default function StoreProductDetailContent({
               <span aria-hidden="true">&larr;</span>
               <span>{content.backToStoreLabel}</span>
             </Link>
+
+            {renderProductHeading(true)}
           </div>
 
-          <div className="grid gap-8 lg:gap-10 xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] xl:items-start">
+          <div className="grid gap-6 sm:gap-8 lg:gap-10 xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] xl:items-start">
             {/* COLONNA SINISTRA: Foto del Prodotto (Sticky su desktop) */}
-            <div className="space-y-4 xl:sticky xl:top-32">
-              <div className="relative overflow-hidden border border-[color:var(--color-primary)]/10 bg-gradient-to-b from-neutral-50/70 to-white p-5 shadow-[0_20px_60px_rgba(31,39,92,0.06)] sm:p-8">
-                {/* Badge categoria */}
-                <div className="absolute left-4 top-4 z-10">
-                  <span className="inline-block border border-[color:var(--color-primary)]/15 bg-white/95 px-3 py-1.5 text-[9px] font-medium uppercase tracking-[0.25em] text-[color:var(--color-primary)] shadow-xs backdrop-blur-xs">
-                    {imageBadge}
-                  </span>
-                </div>
-
-                {/* Immagine Flacone / Bottiglia */}
-                <div className="relative mx-auto flex aspect-square w-full max-w-[26rem] items-center justify-center sm:aspect-[4/5]">
-                  <Image
-                    src={product.imageSrc}
-                    alt={product.imageAlt}
-                    fill
-                    priority
-                    sizes="(min-width: 1280px) 42vw, (min-width: 640px) 70vw, 100vw"
-                    className="object-contain p-3 transition-transform duration-700 hover:scale-[1.03] sm:p-6"
-                  />
-                </div>
-              </div>
-
-              {/* Garanzie e Valori Two Lions */}
-              <div className="grid grid-cols-3 gap-2 border border-[color:var(--color-primary)]/10 bg-neutral-50/50 p-3 text-center sm:p-4">
-                <div className="space-y-0.5">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[color:var(--color-primary)] sm:text-[11px]">
-                    {lang === "it" ? "100% Autentico" : "100% Authentic"}
-                  </p>
-                  <p className="text-[9px] text-[color:var(--color-secondary)]">
-                    {lang === "it" ? "Two Lions Original" : "Original Craft"}
-                  </p>
-                </div>
-                <div className="space-y-0.5 border-x border-[color:var(--color-primary)]/10">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[color:var(--color-primary)] sm:text-[11px]">
-                    {craftBadgeTitle}
-                  </p>
-                  <p className="text-[9px] text-[color:var(--color-secondary)]">
-                    {craftBadgeSubtitle}
-                  </p>
-                </div>
-                <div className="space-y-0.5">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[color:var(--color-primary)] sm:text-[11px]">
-                    {lang === "it" ? "Spedizione Rapida" : "Fast Delivery"}
-                  </p>
-                  <p className="text-[9px] text-[color:var(--color-secondary)]">
-                    {lang === "it" ? "Corriere Espresso" : "Express Courier"}
-                  </p>
-                </div>
+            <div className="xl:sticky xl:top-32">
+              <div className="relative mx-auto flex aspect-square w-full max-w-[26rem] items-center justify-center overflow-hidden sm:aspect-[4/5] xl:max-w-none">
+                <Image
+                  src={product.imageSrc}
+                  alt={product.imageAlt}
+                  fill
+                  priority
+                  sizes="(min-width: 1280px) 42vw, (min-width: 640px) 70vw, 100vw"
+                  className="object-contain transition-transform duration-700 hover:scale-[1.03]"
+                />
               </div>
             </div>
 
@@ -408,40 +356,17 @@ export default function StoreProductDetailContent({
                 <span>{content.backToStoreLabel}</span>
               </Link>
 
-              {/* Titolo e Intestazione Prodotto */}
+              {/* Titolo e Badge visibili qui su Desktop */}
+              <div className="hidden xl:block">
+                {renderProductHeading(false)}
+              </div>
+
+              {/* Prezzo e Descrizione Breve Introduttiva */}
               <div className="space-y-3">
-                <span className="block text-[10px] font-semibold uppercase tracking-[0.3em] text-[color:var(--color-thirdary)] sm:text-[11px]">
-                  {eyebrowLabel}
-                </span>
-                <h1 className="font-change-serif-bold text-[1.85rem] uppercase leading-[1.02] tracking-[0.015em] text-[color:var(--color-primary)] sm:text-[2.6rem] md:text-[3.2rem]">
-                  {product.name}
-                </h1>
+                <p className="font-change-serif-bold text-2xl tracking-tight text-[color:var(--color-primary)] sm:text-3xl">
+                  {currentPrice}
+                </p>
 
-                {/* Badge caratteristiche principali (Famiglia/Genere oppure Stile/Alc/IBU) */}
-                {badges.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {badges.map((badge) => (
-                      <span
-                        key={badge}
-                        className="inline-flex items-center border border-[color:var(--color-primary)]/15 bg-neutral-50 px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.15em] text-[color:var(--color-primary)] sm:text-[11px]"
-                      >
-                        {badge}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                {/* Prezzo in evidenza */}
-                <div className="pt-2">
-                  <p className="font-change-serif-bold text-2xl tracking-tight text-[color:var(--color-primary)] sm:text-3xl">
-                    {currentPrice}
-                  </p>
-                  <p className="mt-0.5 text-[10px] uppercase tracking-[0.2em] text-[color:var(--color-secondary)]/80">
-                    {priceSubcaption}
-                  </p>
-                </div>
-
-                {/* Descrizione Breve Introduttiva */}
                 <p className="pt-1 text-[14px] leading-relaxed text-[color:var(--color-secondary)] sm:text-[15px]">
                   {product.shortDescription}
                 </p>
@@ -520,13 +445,6 @@ export default function StoreProductDetailContent({
                   }
                   className="w-full sm:w-fit sm:min-w-[16rem]"
                 />
-                {currentInStock === false && (
-                  <p className="text-[11px] tracking-wider text-amber-700">
-                    {lang === "it"
-                      ? "Disponibile su ordinazione o in arrivo a breve."
-                      : "Available on backorder or restocking soon."}
-                  </p>
-                )}
               </div>
 
               {/* DESCRIZIONE COMPLETA & SCHEDA TECNICA STRUTTURATA */}

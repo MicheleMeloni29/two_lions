@@ -21,7 +21,7 @@ const beerCopy: Record<"it" | "en", BeerCopy[]> = {
     {
       baseId: "FB-BEER-WEISSE",
       baseSlug: "twolions-birra-weisse",
-      name: "TWO LIONS BEER - WEISSE",
+      name: "Two Lions Beer - WEISSE",
       shortDescription:
         "33CL-50CL – ALC. 5,1% VOL. Delicatezza, armonia e personalità. Birra bionda di frumento opalescente, non filtrata e non pastorizzata.",
       fullDescription: [
@@ -44,7 +44,7 @@ const beerCopy: Record<"it" | "en", BeerCopy[]> = {
     {
       baseId: "FB-BEER-LAGER",
       baseSlug: "twolions-birra-lager",
-      name: "TWO LIONS BEER - LAGER CHIARA",
+      name: "Two Lions Beer - LAGER CHIARA",
       shortDescription:
         "33CL-50CL – ALC. 4,7% VOL. Freschezza, equilibrio e autenticità. Birra chiara artigianale a bassa fermentazione da malto d'orzo sardo.",
       fullDescription: [
@@ -68,7 +68,7 @@ const beerCopy: Record<"it" | "en", BeerCopy[]> = {
       baseId: "FB-BEER-IPA",
       baseSlug: "twolions-birra-lpa",
       aliases: ["twolions-birra-ipa"],
-      name: "TWO LIONS BEER - IPA",
+      name: "Two Lions Beer - IPA",
       shortDescription:
         "33CL-50CL – ALC. 6,8% VOL. Forza, intensità e carattere. Birra rossa ad alta fermentazione, non filtrata, con note di bacche rosse e luppolo.",
       fullDescription: [
@@ -91,7 +91,7 @@ const beerCopy: Record<"it" | "en", BeerCopy[]> = {
     {
       baseId: "FB-BEER-BLANCHE",
       baseSlug: "twolions-birra-blanche",
-      name: "TWO LIONS BEER - BLANCHE",
+      name: "Two Lions Beer - BLANCHE",
       shortDescription:
         "33CL-50CL – ALC. 4,9% VOL. Territorio, eleganza e freschezza mediterranea. Birra bianca di grano duro sardo Senatore Cappelli.",
       fullDescription: [
@@ -116,7 +116,7 @@ const beerCopy: Record<"it" | "en", BeerCopy[]> = {
     {
       baseId: "FB-BEER-WEISSE",
       baseSlug: "twolions-birra-weisse",
-      name: "TWO LIONS BEER - WHEAT BEER",
+      name: "Two Lions Beer - WEISSE",
       shortDescription:
         "33CL-50CL – ALC. 5.1% VOL. Delicacy, harmony and personality. Opalescent pale wheat beer, unfiltered and unpasteurised.",
       fullDescription: [
@@ -139,7 +139,7 @@ const beerCopy: Record<"it" | "en", BeerCopy[]> = {
     {
       baseId: "FB-BEER-LAGER",
       baseSlug: "twolions-birra-lager",
-      name: "TWO LIONS BEER - PALE LAGER",
+      name: "Two Lions Beer - LAGER CHIARA",
       shortDescription:
         "33CL-50CL – ALC. 4.7% VOL. Freshness, balance and authenticity. Raw, unfiltered bottom-fermented craft pale beer brewed in Sardinia.",
       fullDescription: [
@@ -163,7 +163,7 @@ const beerCopy: Record<"it" | "en", BeerCopy[]> = {
       baseId: "FB-BEER-IPA",
       baseSlug: "twolions-birra-lpa",
       aliases: ["twolions-birra-ipa"],
-      name: "TWO LIONS BEER - INDIA PALE ALE",
+      name: "Two Lions Beer - IPA",
       shortDescription:
         "33CL-50CL – ALC. 6.8% VOL. Strength, intensity and character. Top-fermented red IPA with red berry aromas and toasted citrus notes.",
       fullDescription: [
@@ -186,7 +186,7 @@ const beerCopy: Record<"it" | "en", BeerCopy[]> = {
     {
       baseId: "FB-BEER-BLANCHE",
       baseSlug: "twolions-birra-blanche",
-      name: "TWO LIONS BEER - WHITE WHEAT BEER",
+      name: "Two Lions Beer - BLANCHE",
       shortDescription:
         "33CL-50CL – ALC. 4.9% VOL. Local heritage, elegance and Mediterranean freshness. White beer made with Sardinian Senatore Cappelli durum wheat.",
       fullDescription: [
@@ -264,7 +264,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
     addToCartLabel: "Acquista",
     addedToCartLabel: "Aggiunto",
     openProductLabel: "Vedi prodotto",
-    chooseFormatLabel: "Scegli formato",
+    chooseFormatLabel: "Acquista",
     formatLabel: "Formato",
     backToStoreLabel: "Torna allo store",
     detailLabel: "Descrizione completa",
@@ -295,7 +295,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
     addToCartLabel: "Buy now",
     addedToCartLabel: "Added",
     openProductLabel: "View product",
-    chooseFormatLabel: "Choose size",
+    chooseFormatLabel: "Buy now",
     formatLabel: "Size",
     backToStoreLabel: "Back to store",
     detailLabel: "Full description",

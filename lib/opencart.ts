@@ -20,6 +20,28 @@ const OPENCART_API_URL =
 const OPENCART_API_SECRET =
   process.env.OPENCART_API_SECRET || "TwoLions_LiveSecret_2026_KeySecure";
 
+function normalizeProductDisplayName(name: string, slug: string): string {
+  const n = name.toLowerCase();
+  const s = slug.toLowerCase();
+  if (n.includes("weisse") || n.includes("wheat") || s.includes("weisse"))
+    return "Two Lions Beer - WEISSE";
+  if (n.includes("lager") || n.includes("lagher") || s.includes("lager"))
+    return "Two Lions Beer - LAGER CHIARA";
+  if (n.includes("ipa") || n.includes("pale ale") || s.includes("lpa"))
+    return "Two Lions Beer - IPA";
+  if (n.includes("blanche") || n.includes("white") || s.includes("blanche"))
+    return "Two Lions Beer - BLANCHE";
+  if (n.includes("femme") || s.includes("femme"))
+    return "Cagliari pour femme - ROSSO";
+  if (n.includes("homme") || s.includes("homme"))
+    return "Cagliari pour homme - BLU";
+  if (n.includes("unisex") || s.includes("unisex"))
+    return "Cagliari unisex - ROSSOBLU";
+  if (n.includes("two lions") || s.includes("two-lions"))
+    return "Two Lions - FOR MAN";
+  return name;
+}
+
 function parseOpenCartPrice(raw: string): { price: string; amountCents: number } {
   const numeric = raw.replace(/[^0-9.,]/g, "").replace(",", ".");
   const value = Number.parseFloat(numeric);
@@ -128,22 +150,27 @@ async function fetchLiveOpenCartStoreParfums(
         let slug = "parfum-product";
         let imageSrc = imgMatch ? imgMatch[1] : "";
         let baseId = `PF-${ocId}`;
+        let displayName = rawName;
 
         if (nLower.includes("femme")) {
           slug = "cagliari-pour-femme-rosso";
           baseId = "PF-CAG-FEMME";
+          displayName = "Cagliari pour femme - ROSSO";
           imageSrc = "/Parfum_Bottles/Cagliari_pourFemme.jpeg";
         } else if (nLower.includes("homme")) {
           slug = "cagliari-pour-homme-blu";
           baseId = "PF-CAG-HOMME";
+          displayName = "Cagliari pour homme - BLU";
           imageSrc = "/Parfum_Bottles/Cagliari_pourHomme.jpeg";
         } else if (nLower.includes("unisex")) {
           slug = "cagliari-unisex-rossoblu";
           baseId = "PF-CAG-UNISEX";
+          displayName = "Cagliari unisex - ROSSOBLU";
           imageSrc = "/Parfum_Bottles/Cagliari_unisex.jpeg";
         } else if (nLower.includes("two lions") || nLower.includes("man")) {
           slug = "two-lions-for-man";
           baseId = "PF-TL-MAN";
+          displayName = "Two Lions - FOR MAN";
           imageSrc = "/Parfum_Bottles/TwoLions_forMan.jpg";
         }
 
@@ -151,7 +178,7 @@ async function fetchLiveOpenCartStoreParfums(
           id: baseId,
           slug,
           category: "Parfum",
-          name: rawName,
+          name: displayName,
           amountCents,
           price,
           isDiscounted: false,
@@ -159,7 +186,7 @@ async function fetchLiveOpenCartStoreParfums(
             rawDesc.slice(0, 160) + (rawDesc.length > 160 ? "..." : ""),
           fullDescription: [rawDesc],
           imageSrc,
-          imageAlt: rawName,
+          imageAlt: displayName,
           formats: [
             {
               id: `${baseId}-50ML`,
@@ -249,18 +276,23 @@ async function fetchLiveOpenCartStoreBeers(
 
         let slug = `food-product-${ocId}`;
         let baseId = `FB-${ocId}`;
+        let displayName = rawName;
         if (nLower.includes("weisse") || nLower.includes("wheat")) {
           slug = "twolions-birra-weisse";
           baseId = "FB-BEER-WEISSE";
+          displayName = "Two Lions Beer - WEISSE";
         } else if (nLower.includes("lager") || nLower.includes("lagher")) {
           slug = "twolions-birra-lager";
           baseId = "FB-BEER-LAGER";
+          displayName = "Two Lions Beer - LAGER CHIARA";
         } else if (nLower.includes("ipa") || nLower.includes("pale ale")) {
           slug = "twolions-birra-lpa";
           baseId = "FB-BEER-IPA";
+          displayName = "Two Lions Beer - IPA";
         } else if (nLower.includes("blanche") || nLower.includes("white")) {
           slug = "twolions-birra-blanche";
           baseId = "FB-BEER-BLANCHE";
+          displayName = "Two Lions Beer - BLANCHE";
         }
 
         const rawImg = imgMatch ? imgMatch[1] : "";
@@ -274,7 +306,7 @@ async function fetchLiveOpenCartStoreBeers(
           id: baseId,
           slug,
           category: categoryLabel,
-          name: rawName,
+          name: displayName,
           amountCents,
           price,
           isDiscounted: false,
@@ -282,7 +314,7 @@ async function fetchLiveOpenCartStoreBeers(
             rawDesc.slice(0, 160) + (rawDesc.length > 160 ? "..." : ""),
           fullDescription: [rawDesc],
           imageSrc,
-          imageAlt: rawName,
+          imageAlt: displayName,
           formats: [
             {
               id: `${baseId}-33CL`,
@@ -367,29 +399,32 @@ export async function getOpenCartProducts(
           Array.isArray(data.products) &&
           data.products.length > 0
         ) {
-          let mapped: StoreProduct[] = data.products.map((p) => ({
-            id: p.id,
-            slug: p.slug,
-            category: p.category,
-            name: p.name,
-            amountCents: p.amountCents,
-            price: p.price,
-            isDiscounted: Boolean(p.isDiscounted),
-            shortDescription: p.shortDescription,
-            fullDescription: Array.isArray(p.fullDescription)
-              ? p.fullDescription
-              : [p.shortDescription],
-            imageSrc: p.imageSrc,
-            imageAlt: p.imageAlt || p.name,
-            formats: p.formats,
-            inStock:
-              typeof p.inStock === "boolean"
-                ? p.inStock
-                : p.quantity
-                  ? p.quantity > 0
-                  : true,
-            quantity: typeof p.quantity === "number" ? p.quantity : 0,
-          }));
+          let mapped: StoreProduct[] = data.products.map((p) => {
+            const displayName = normalizeProductDisplayName(p.name, p.slug);
+            return {
+              id: p.id,
+              slug: p.slug,
+              category: p.category,
+              name: displayName,
+              amountCents: p.amountCents,
+              price: p.price,
+              isDiscounted: Boolean(p.isDiscounted),
+              shortDescription: p.shortDescription,
+              fullDescription: Array.isArray(p.fullDescription)
+                ? p.fullDescription
+                : [p.shortDescription],
+              imageSrc: p.imageSrc,
+              imageAlt: displayName,
+              formats: p.formats,
+              inStock:
+                typeof p.inStock === "boolean"
+                  ? p.inStock
+                  : p.quantity
+                    ? p.quantity > 0
+                    : true,
+              quantity: typeof p.quantity === "number" ? p.quantity : 0,
+            };
+          });
 
           if (!category || category.toLowerCase() === "parfum") {
             mapped = sortPerfumes(mapped);

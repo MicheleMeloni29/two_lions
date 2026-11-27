@@ -94,7 +94,7 @@ export default function StoreCheckoutContent({
                   </div>
 
                   <div className="min-w-0 space-y-1.5 sm:space-y-2">
-                    <p className="font-change-serif-bold line-clamp-2 text-[0.92rem] uppercase leading-[1.12] tracking-[0.02em] text-[color:var(--color-primary)] sm:text-[1rem] md:line-clamp-none md:text-[1.1rem] md:leading-[1.08]">
+                    <p className="font-change-serif-bold line-clamp-2 text-[0.92rem] leading-[1.12] tracking-[0.02em] text-[color:var(--color-primary)] sm:text-[1rem] md:line-clamp-none md:text-[1.1rem] md:leading-[1.08]">
                       {product.name}
                     </p>
                     <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--color-secondary)] sm:text-[12px] sm:tracking-[0.18em]">

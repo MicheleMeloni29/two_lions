@@ -8,6 +8,10 @@ import AddToCartButton from "@/components/store/AddToCartButton";
 import StoreCartDropdown from "@/components/store/StoreCartDropdown";
 import CompactHeader from "@/components/UI/CompactHeader";
 import { useResetScrollOnMount } from "@/hooks/useResetScrollOnMount";
+import {
+  resolveOpenCartCategoryFromStorePath,
+  useLiveOpenCartProducts,
+} from "@/hooks/useLiveOpenCartProducts";
 import { useSiteLanguage } from "@/hooks/useSiteLanguage";
 import {
   getAllStoreProducts,
@@ -180,46 +184,59 @@ export default function StoreProductDetailContent({
   contentByLanguage,
   storeBasePath,
   initialProduct,
-  liveProducts,
+  liveProducts: initialLiveProducts,
 }: StoreProductDetailContentProps) {
   const { lang, toggleLang } = useSiteLanguage();
   const content = contentByLanguage[lang];
-  const localizedProduct = findLocalizedProduct(content.products, slug);
+  const storeCategory = resolveOpenCartCategoryFromStorePath(storeBasePath);
+  const liveProducts = useLiveOpenCartProducts(
+    storeCategory,
+    initialLiveProducts,
+    lang
+  );
+  const localizedProduct = useMemo(
+    () => findLocalizedProduct(content.products, slug),
+    [content.products, slug]
+  );
 
-  const product = localizedProduct
-    ? {
-        ...localizedProduct,
-        ...(initialProduct
-          ? {
-              price: initialProduct.price,
-              amountCents: initialProduct.amountCents,
-              quantity: initialProduct.quantity,
-              inStock: initialProduct.inStock,
-              imageSrc: initialProduct.imageSrc || localizedProduct.imageSrc,
-              formats:
-                initialProduct.formats && initialProduct.formats.length > 0
-                  ? localizedProduct.formats?.map((lf) => {
-                      const normLabel = lf.label.replace(/\s+/g, "").toLowerCase();
-                      const matchFmt = initialProduct.formats?.find(
-                        (inf) =>
-                          inf.label.replace(/\s+/g, "").toLowerCase() ===
-                          normLabel
-                      );
-                      return matchFmt
-                        ? {
-                            ...lf,
-                            price: matchFmt.price || lf.price,
-                            amountCents: matchFmt.amountCents ?? lf.amountCents,
-                            inStock: matchFmt.inStock ?? lf.inStock,
-                            quantity: matchFmt.quantity ?? lf.quantity,
-                          }
-                        : lf;
-                    }) || initialProduct.formats
-                  : localizedProduct.formats,
-            }
-          : {}),
-      }
-    : initialProduct;
+  const activeLiveProduct = useMemo(() => {
+    if (!liveProducts || liveProducts.length === 0) {
+      return initialProduct ?? null;
+    }
+    const found = findLocalizedProduct(liveProducts, slug);
+    return found ?? initialProduct ?? null;
+  }, [initialProduct, liveProducts, slug]);
+
+  const product = useMemo(() => {
+    if (!localizedProduct) return activeLiveProduct;
+    if (!activeLiveProduct) return localizedProduct;
+    return {
+      ...localizedProduct,
+      price: activeLiveProduct.price,
+      amountCents: activeLiveProduct.amountCents,
+      quantity: activeLiveProduct.quantity,
+      inStock: activeLiveProduct.inStock,
+      imageSrc: activeLiveProduct.imageSrc || localizedProduct.imageSrc,
+      formats:
+        activeLiveProduct.formats && activeLiveProduct.formats.length > 0
+          ? localizedProduct.formats?.map((lf) => {
+              const normLabel = lf.label.replace(/\s+/g, "").toLowerCase();
+              const matchFmt = activeLiveProduct.formats?.find(
+                (inf) => inf.label.replace(/\s+/g, "").toLowerCase() === normLabel
+              );
+              return matchFmt
+                ? {
+                    ...lf,
+                    price: matchFmt.price || lf.price,
+                    amountCents: matchFmt.amountCents ?? lf.amountCents,
+                    inStock: matchFmt.inStock ?? lf.inStock,
+                    quantity: matchFmt.quantity ?? lf.quantity,
+                  }
+                : lf;
+            }) || activeLiveProduct.formats
+          : localizedProduct.formats,
+    };
+  }, [activeLiveProduct, localizedProduct]);
 
   const defaultFormatSlug = useMemo(() => {
     if (!product?.formats || product.formats.length === 0) return slug;
@@ -255,15 +272,15 @@ export default function StoreProductDetailContent({
     const liveList =
       liveProducts && liveProducts.length > 0
         ? liveProducts
-        : initialProduct
-          ? [initialProduct]
+        : activeLiveProduct
+          ? [activeLiveProduct]
           : null;
     return mergeLiveProductsIntoCatalog(
       getAllStoreProducts(lang),
       liveList,
       storeBasePath
     );
-  }, [lang, initialProduct, liveProducts, storeBasePath]);
+  }, [lang, activeLiveProduct, liveProducts, storeBasePath]);
 
   useResetScrollOnMount();
 

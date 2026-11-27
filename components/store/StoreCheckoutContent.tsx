@@ -6,6 +6,7 @@ import Link from "next/link";
 import StoreCartDropdown from "@/components/store/StoreCartDropdown";
 import CompactHeader from "@/components/UI/CompactHeader";
 import { useStoreCart } from "@/hooks/useStoreCart";
+import { useLiveOpenCartProducts } from "@/hooks/useLiveOpenCartProducts";
 import { useResetScrollOnMount } from "@/hooks/useResetScrollOnMount";
 import { useSiteLanguage } from "@/hooks/useSiteLanguage";
 import {
@@ -24,10 +25,11 @@ type StoreCheckoutContentProps = {
 export default function StoreCheckoutContent({
   contentByLanguage,
   storeBasePath,
-  liveProducts,
+  liveProducts: initialLiveProducts,
 }: StoreCheckoutContentProps) {
   const { lang, toggleLang } = useSiteLanguage();
   const content = contentByLanguage[lang];
+  const liveProducts = useLiveOpenCartProducts("all", initialLiveProducts, lang);
   const products = useMemo(
     () =>
       mergeLiveProductsIntoCatalog(

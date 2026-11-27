@@ -451,6 +451,534 @@ echo json_encode([
 `;
 }
 
+function generateOpenCartProductsPhp(config) {
+  const openCartUrl = escapePhpSingleQuoted(
+    (config.openCartApiUrl || "https://shop.twolionsinternational.com").replace(/\/+$/, "")
+  );
+  const openCartSecret = escapePhpSingleQuoted(
+    config.openCartApiSecret || "TwoLions_LiveSecret_2026_KeySecure"
+  );
+
+  return `<?php
+/**
+ * Two Lions International - Live OpenCart Store Bridge (Static Export)
+ * Generato automaticamente da npm run build:static
+ */
+
+declare(strict_types=1);
+
+header('Access-Control-Allow-Origin: *');
+header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+header('Access-Control-Allow-Headers: Content-Type');
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+
+if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    http_response_code(204);
+    exit;
+}
+
+$OPENCART_API_URL = '${openCartUrl}';
+$OPENCART_API_SECRET = '${openCartSecret}';
+
+$rawInput = file_get_contents('php://input');
+$payload = json_decode($rawInput ?: '', true);
+if (!is_array($payload)) {
+    $payload = [];
+}
+
+$category = isset($payload['category']) ? trim((string)$payload['category']) : (isset($_GET['category']) ? trim((string)$_GET['category']) : '');
+$slug = isset($payload['slug']) ? trim((string)$payload['slug']) : (isset($_GET['slug']) ? trim((string)$_GET['slug']) : '');
+$lang = strtolower(trim((string)($payload['lang'] ?? ($_GET['lang'] ?? 'it')))) === 'en' ? 'en' : 'it';
+
+function oc_http_get(string $url, array $headers = [], int $timeout = 6): ?array {
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_TIMEOUT        => $timeout,
+            CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_HTTPHEADER     => $headers,
+            CURLOPT_SSL_VERIFYPEER => true,
+        ]);
+        $body = curl_exec($ch);
+        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($body === false) {
+            return null;
+        }
+        return ['status' => $status, 'body' => (string)$body];
+    }
+
+    $headerStr = implode("\\r\\n", $headers);
+    $ctx = stream_context_create([
+        'http' => [
+            'method'  => 'GET',
+            'header'  => $headerStr,
+            'timeout' => $timeout,
+            'ignore_errors' => true,
+        ],
+    ]);
+    $body = @file_get_contents($url, false, $ctx);
+    if ($body === false) {
+        return null;
+    }
+    $status = 200;
+    if (isset($http_response_header[0]) && preg_match('/\\s(\\d{3})\\s/', $http_response_header[0], $m)) {
+        $status = (int)$m[1];
+    }
+    return ['status' => $status, 'body' => (string)$body];
+}
+
+function oc_http_get_many(array $urls, int $timeout = 6): array {
+    $results = [];
+    if (function_exists('curl_multi_init') && count($urls) > 1) {
+        $mh = curl_multi_init();
+        $handles = [];
+        foreach ($urls as $key => $url) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_TIMEOUT        => $timeout,
+                CURLOPT_CONNECTTIMEOUT => 4,
+                CURLOPT_HTTPHEADER     => ['Accept: text/html'],
+                CURLOPT_SSL_VERIFYPEER => true,
+            ]);
+            curl_multi_add_handle($mh, $ch);
+            $handles[$key] = $ch;
+        }
+        $running = null;
+        do {
+            curl_multi_exec($mh, $running);
+            if ($running > 0) {
+                curl_multi_select($mh, 0.2);
+            }
+        } while ($running > 0);
+        foreach ($handles as $key => $ch) {
+            $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $body = curl_multi_getcontent($ch);
+            if ($status >= 200 && $status < 300 && is_string($body)) {
+                $results[$key] = $body;
+            }
+            curl_multi_remove_handle($mh, $ch);
+            curl_close($ch);
+        }
+        curl_multi_close($mh);
+        return $results;
+    }
+
+    foreach ($urls as $key => $url) {
+        $resp = oc_http_get($url, ['Accept: text/html'], $timeout);
+        if ($resp && $resp['status'] >= 200 && $resp['status'] < 300) {
+            $results[$key] = $resp['body'];
+        }
+    }
+    return $results;
+}
+
+function oc_is_real_image(string $url): bool {
+    return $url !== '' && !preg_match('/no_image|placeholder/i', $url);
+}
+
+function oc_normalize_image_url(string $rawUrl, string $baseUrl): string {
+    $cleaned = trim(html_entity_decode($rawUrl, ENT_QUOTES, 'UTF-8'));
+    if ($cleaned === '') return '';
+    if (preg_match('#^https?://#i', $cleaned)) return $cleaned;
+    if (str_starts_with($cleaned, '//')) return 'https:' . $cleaned;
+    return rtrim($baseUrl, '/') . '/' . ltrim($cleaned, '/');
+}
+
+function oc_parse_price(string $raw): array {
+    $numeric = str_replace(',', '.', preg_replace('/[^0-9.,]/', '', $raw) ?? '');
+    $value = is_numeric($numeric) ? (float)$numeric : 0.0;
+    if ($value <= 0) {
+        return ['price' => '00,00€', 'amountCents' => 0];
+    }
+    $cents = (int)round($value * 100);
+    $formatted = number_format($value, 2, ',', '') . '€';
+    return ['price' => $formatted, 'amountCents' => $cents];
+}
+
+function oc_normalize_display_name(string $name, string $slug): string {
+    $n = strtolower($name);
+    $s = strtolower($slug);
+    if (str_contains($n, 'weisse') || str_contains($n, 'wheat') || str_contains($s, 'weisse')) return 'Two Lions Beer - WEISSE';
+    if (str_contains($n, 'lager') || str_contains($n, 'lagher') || str_contains($s, 'lager')) return 'Two Lions Beer - LAGER CHIARA';
+    if (str_contains($n, 'ipa') || str_contains($n, 'pale ale') || str_contains($s, 'lpa')) return 'Two Lions Beer - IPA';
+    if (str_contains($n, 'blanche') || str_contains($n, 'white') || str_contains($s, 'blanche')) return 'Two Lions Beer - BLANCHE';
+    if (str_contains($n, 'femme') || str_contains($s, 'femme')) return 'Cagliari pour femme - ROSSO';
+    if (str_contains($n, 'homme') || str_contains($s, 'homme')) return 'Cagliari pour homme - BLU';
+    if (str_contains($n, 'unisex') || str_contains($s, 'unisex')) return 'Cagliari unisex - ROSSOBLU';
+    if (str_contains($n, 'two lions') || str_contains($s, 'two-lions')) return 'Two Lions - FOR MAN';
+    return $name;
+}
+
+function oc_sort_beers(array $products): array {
+    usort($products, function ($a, $b) {
+        $order = function ($item) {
+            $n = strtolower($item['name'] ?? '');
+            $s = strtolower($item['slug'] ?? '');
+            if (str_contains($n, 'weisse') || str_contains($n, 'wheat') || str_contains($s, 'weisse')) return 1;
+            if (str_contains($n, 'lager') || str_contains($n, 'lagher') || str_contains($s, 'lager')) return 2;
+            if (str_contains($n, 'ipa') || str_contains($n, 'pale ale') || str_contains($s, 'lpa')) return 3;
+            if (str_contains($n, 'blanche') || str_contains($n, 'white') || str_contains($s, 'blanche')) return 4;
+            return 99;
+        };
+        return $order($a) <=> $order($b);
+    });
+    return $products;
+}
+
+function oc_sort_perfumes(array $products): array {
+    usort($products, function ($a, $b) {
+        $order = function ($item) {
+            $n = strtolower($item['name'] ?? '');
+            $s = strtolower($item['slug'] ?? '');
+            if (str_contains($n, 'femme') || str_contains($s, 'femme')) return 1;
+            if (str_contains($n, 'homme') || str_contains($s, 'homme')) return 2;
+            if (str_contains($n, 'unisex') || str_contains($s, 'unisex')) return 3;
+            if (str_contains($n, 'two lions') || str_contains($s, 'two-lions') || str_contains($n, 'man')) return 4;
+            return 99;
+        };
+        return $order($a) <=> $order($b);
+    });
+    return $products;
+}
+
+function oc_extract_detail_image(string $html, string $baseUrl): ?string {
+    if (!preg_match('/<div class="image[^"]*">([\\s\\S]*?)<\\/div>/i', $html, $block)) {
+        return null;
+    }
+    $popup = $block[1];
+    $candidate = '';
+    if (preg_match('/<a [^>]*href="([^"]+)"/i', $popup, $hrefM)) {
+        $candidate = $hrefM[1];
+    } elseif (preg_match('/<img [^>]*src="([^"]+)"/i', $popup, $imgM)) {
+        $candidate = $imgM[1];
+    }
+    $normalized = oc_normalize_image_url($candidate, $baseUrl);
+    return oc_is_real_image($normalized) ? $normalized : null;
+}
+
+function oc_fetch_json_api(string $baseUrl, string $secret, string $cat, string $lang): ?array {
+    $endpoints = ['/index.php?route=extension/twolions/products', '/api_products.php'];
+    foreach ($endpoints as $ep) {
+        $sep = str_contains($ep, '?') ? '&' : '?';
+        $params = ['lang' => $lang];
+        if ($cat !== '' && $cat !== 'all') $params['category'] = $cat;
+        $url = $baseUrl . $ep . $sep . http_build_query($params);
+        $resp = oc_http_get($url, [
+            'Authorization: Bearer ' . $secret,
+            'Accept: application/json',
+        ], 4);
+        if ($resp && $resp['status'] >= 200 && $resp['status'] < 300) {
+            $data = json_decode($resp['body'], true);
+            if (is_array($data) && !empty($data['success']) && !empty($data['products']) && is_array($data['products'])) {
+                $mapped = [];
+                foreach ($data['products'] as $p) {
+                    $displayName = oc_normalize_display_name((string)($p['name'] ?? ''), (string)($p['slug'] ?? ''));
+                    $mapped[] = [
+                        'id'               => $p['id'],
+                        'slug'             => $p['slug'],
+                        'category'         => $p['category'],
+                        'name'             => $displayName,
+                        'amountCents'      => (int)($p['amountCents'] ?? 0),
+                        'price'            => (string)($p['price'] ?? '00,00€'),
+                        'isDiscounted'     => !empty($p['isDiscounted']),
+                        'shortDescription' => (string)($p['shortDescription'] ?? ''),
+                        'fullDescription'  => is_array($p['fullDescription'] ?? null) ? $p['fullDescription'] : [(string)($p['shortDescription'] ?? '')],
+                        'imageSrc'         => oc_normalize_image_url((string)($p['imageSrc'] ?? ''), $baseUrl),
+                        'imageAlt'         => $displayName,
+                        'formats'          => $p['formats'] ?? null,
+                        'inStock'          => isset($p['inStock']) ? (bool)$p['inStock'] : ((int)($p['quantity'] ?? 0) > 0),
+                        'quantity'         => (int)($p['quantity'] ?? 0),
+                    ];
+                }
+                return $mapped;
+            }
+        }
+    }
+    return null;
+}
+
+function oc_fetch_live_beers(string $baseUrl, string $lang): array {
+    $languageParam = $lang === 'en' ? 'en-gb' : 'it-it';
+    $urls = [
+        $baseUrl . '/index.php?route=product/category&path=59_62&language=' . $languageParam,
+        $baseUrl . '/index.php?route=product/category&path=59&language=' . $languageParam,
+        $baseUrl . '/index.php?route=product/search&search=WEISSE&language=' . $languageParam,
+    ];
+    $pages = oc_http_get_many($urls, 5);
+    $seen = [];
+    $items = [];
+    $categoryLabel = $lang === 'en' ? 'Beer' : 'Birra';
+
+    foreach ($pages as $html) {
+        if (!preg_match_all('/<div class="product-thumb">([\\s\\S]*?)<\\/form>\\s*<\\/div>\\s*<\\/div>/', $html, $matches)) {
+            continue;
+        }
+        foreach ($matches[1] as $chunk) {
+            if (!preg_match('/product_id=(\\d+)/', $chunk, $idM) || !preg_match('/<h4><a [^>]*>([^<]+)<\\/a><\\/h4>/', $chunk, $nameM)) {
+                continue;
+            }
+            $ocId = $idM[1];
+            if (isset($seen[$ocId])) continue;
+            $seen[$ocId] = true;
+
+            $rawName = trim(html_entity_decode($nameM[1], ENT_QUOTES, 'UTF-8'));
+            $nLower = strtolower($rawName);
+            $rawDesc = preg_match('/<p>([\\s\\S]*?)<\\/p>/', $chunk, $descM)
+                ? trim(strip_tags(html_entity_decode($descM[1], ENT_QUOTES, 'UTF-8')))
+                : '';
+            $priceInfo = oc_parse_price(
+                preg_match('/class="price-new">([^<]+)<\\/span>/', $chunk, $priceM) ? trim($priceM[1]) : '00,00€'
+            );
+
+            $slug = 'food-product-' . $ocId;
+            $baseId = 'FB-' . $ocId;
+            $displayName = $rawName;
+            if (str_contains($nLower, 'weisse') || str_contains($nLower, 'wheat')) {
+                $slug = 'twolions-birra-weisse';
+                $baseId = 'FB-BEER-WEISSE';
+                $displayName = 'Two Lions Beer - WEISSE';
+            } elseif (str_contains($nLower, 'lager') || str_contains($nLower, 'lagher')) {
+                $slug = 'twolions-birra-lager';
+                $baseId = 'FB-BEER-LAGER';
+                $displayName = 'Two Lions Beer - LAGER CHIARA';
+            } elseif (str_contains($nLower, 'ipa') || str_contains($nLower, 'pale ale')) {
+                $slug = 'twolions-birra-lpa';
+                $baseId = 'FB-BEER-IPA';
+                $displayName = 'Two Lions Beer - IPA';
+            } elseif (str_contains($nLower, 'blanche') || str_contains($nLower, 'white')) {
+                $slug = 'twolions-birra-blanche';
+                $baseId = 'FB-BEER-BLANCHE';
+                $displayName = 'Two Lions Beer - BLANCHE';
+            }
+
+            $rawImg = preg_match('/<img [^>]*src="([^"]+)"/', $chunk, $imgM)
+                ? oc_normalize_image_url($imgM[1], $baseUrl)
+                : '';
+            $imageSrc = oc_is_real_image($rawImg) ? $rawImg : '/Food&Beverage/birra_sfondo_mare.png';
+
+            $items[$ocId] = [
+                'id'               => $baseId,
+                'slug'             => $slug,
+                'category'         => $categoryLabel,
+                'name'             => $displayName,
+                'amountCents'      => $priceInfo['amountCents'],
+                'price'            => $priceInfo['price'],
+                'isDiscounted'     => false,
+                'shortDescription' => mb_substr($rawDesc, 0, 160) . (mb_strlen($rawDesc) > 160 ? '...' : ''),
+                'fullDescription'  => [$rawDesc],
+                'imageSrc'         => $imageSrc,
+                'imageAlt'         => $displayName,
+                'formats'          => [
+                    [
+                        'id'           => $baseId . '-33CL',
+                        'slug'         => $slug . '-33cl',
+                        'label'        => '33 cl',
+                        'price'        => $priceInfo['price'],
+                        'amountCents'  => $priceInfo['amountCents'],
+                        'isDiscounted' => false,
+                        'inStock'      => $priceInfo['amountCents'] > 0,
+                        'quantity'     => 50,
+                    ],
+                    [
+                        'id'           => $baseId . '-50CL',
+                        'slug'         => $slug . '-50cl',
+                        'label'        => '50 cl',
+                        'price'        => $priceInfo['price'],
+                        'amountCents'  => $priceInfo['amountCents'],
+                        'isDiscounted' => false,
+                        'inStock'      => $priceInfo['amountCents'] > 0,
+                        'quantity'     => 50,
+                    ],
+                ],
+                'inStock'          => $priceInfo['amountCents'] > 0,
+                'quantity'         => 100,
+            ];
+        }
+    }
+
+    if (!empty($items)) {
+        $detailUrls = [];
+        foreach (array_keys($items) as $ocId) {
+            $detailUrls[$ocId] = $baseUrl . '/index.php?route=product/product&product_id=' . $ocId . '&language=' . $languageParam;
+        }
+        $detailPages = oc_http_get_many($detailUrls, 5);
+        foreach ($detailPages as $ocId => $detailHtml) {
+            $highRes = oc_extract_detail_image($detailHtml, $baseUrl);
+            if ($highRes !== null) {
+                $items[$ocId]['imageSrc'] = $highRes;
+            }
+        }
+    }
+
+    return oc_sort_beers(array_values($items));
+}
+
+function oc_fetch_live_parfums(string $baseUrl, string $lang): array {
+    $languageParam = $lang === 'en' ? 'en-gb' : 'it-it';
+    $urls = [
+        $baseUrl . '/index.php?route=product/category&path=60&language=' . $languageParam,
+        $baseUrl . '/index.php?route=product/search&search=LIONS&language=' . $languageParam,
+    ];
+    $pages = oc_http_get_many($urls, 5);
+    $seen = [];
+    $items = [];
+
+    foreach ($pages as $html) {
+        if (!preg_match_all('/<div class="product-thumb">([\\s\\S]*?)<\\/form>\\s*<\\/div>\\s*<\\/div>/', $html, $matches)) {
+            continue;
+        }
+        foreach ($matches[1] as $chunk) {
+            if (!preg_match('/product_id=(\\d+)/', $chunk, $idM) || !preg_match('/<h4><a [^>]*>([^<]+)<\\/a><\\/h4>/', $chunk, $nameM)) {
+                continue;
+            }
+            $ocId = $idM[1];
+            if (isset($seen[$ocId])) continue;
+            $seen[$ocId] = true;
+
+            $rawName = trim(html_entity_decode($nameM[1], ENT_QUOTES, 'UTF-8'));
+            $nLower = strtolower($rawName);
+            if (
+                str_contains($nLower, 'beer') ||
+                str_contains($nLower, 'birra') ||
+                str_contains($nLower, 'weisse') ||
+                str_contains($nLower, 'lager') ||
+                str_contains($nLower, 'lagher') ||
+                str_contains($nLower, 'blanche')
+            ) {
+                continue;
+            }
+
+            $rawDesc = preg_match('/<p>([\\s\\S]*?)<\\/p>/', $chunk, $descM)
+                ? trim(strip_tags(html_entity_decode($descM[1], ENT_QUOTES, 'UTF-8')))
+                : '';
+            $priceInfo = oc_parse_price(
+                preg_match('/class="price-new">([^<]+)<\\/span>/', $chunk, $priceM) ? trim($priceM[1]) : '00,00€'
+            );
+
+            $slug = 'parfum-product';
+            $imageSrc = preg_match('/<img [^>]*src="([^"]+)"/', $chunk, $imgM) ? $imgM[1] : '';
+            $baseId = 'PF-' . $ocId;
+            $displayName = $rawName;
+
+            if (str_contains($nLower, 'femme')) {
+                $slug = 'cagliari-pour-femme-rosso';
+                $baseId = 'PF-CAG-FEMME';
+                $displayName = 'Cagliari pour femme - ROSSO';
+                $imageSrc = '/Parfum_Bottles/Cagliari_pourFemme.jpeg';
+            } elseif (str_contains($nLower, 'homme')) {
+                $slug = 'cagliari-pour-homme-blu';
+                $baseId = 'PF-CAG-HOMME';
+                $displayName = 'Cagliari pour homme - BLU';
+                $imageSrc = '/Parfum_Bottles/Cagliari_pourHomme.jpeg';
+            } elseif (str_contains($nLower, 'unisex')) {
+                $slug = 'cagliari-unisex-rossoblu';
+                $baseId = 'PF-CAG-UNISEX';
+                $displayName = 'Cagliari unisex - ROSSOBLU';
+                $imageSrc = '/Parfum_Bottles/Cagliari_unisex.jpeg';
+            } elseif (str_contains($nLower, 'two lions') || str_contains($nLower, 'man')) {
+                $slug = 'two-lions-for-man';
+                $baseId = 'PF-TL-MAN';
+                $displayName = 'Two Lions - FOR MAN';
+                $imageSrc = '/Parfum_Bottles/TwoLions_forMan.jpg';
+            }
+
+            $items[] = [
+                'id'               => $baseId,
+                'slug'             => $slug,
+                'category'         => 'Parfum',
+                'name'             => $displayName,
+                'amountCents'      => $priceInfo['amountCents'],
+                'price'            => $priceInfo['price'],
+                'isDiscounted'     => false,
+                'shortDescription' => mb_substr($rawDesc, 0, 160) . (mb_strlen($rawDesc) > 160 ? '...' : ''),
+                'fullDescription'  => [$rawDesc],
+                'imageSrc'         => $imageSrc,
+                'imageAlt'         => $displayName,
+                'formats'          => [
+                    [
+                        'id'           => $baseId . '-50ML',
+                        'slug'         => $slug . '-50ml',
+                        'label'        => '50 ml',
+                        'price'        => '00,00€',
+                        'amountCents'  => 0,
+                        'isDiscounted' => false,
+                        'inStock'      => true,
+                        'quantity'     => 50,
+                    ],
+                    [
+                        'id'           => $baseId . '-10ML',
+                        'slug'         => $slug . '-10ml',
+                        'label'        => '10 ml',
+                        'price'        => '00,00€',
+                        'amountCents'  => 0,
+                        'isDiscounted' => false,
+                        'inStock'      => true,
+                        'quantity'     => 50,
+                    ],
+                ],
+                'inStock'          => true,
+                'quantity'         => 100,
+            ];
+        }
+    }
+
+    return oc_sort_perfumes($items);
+}
+
+$normCat = strtolower($category);
+$products = [];
+
+if ($normCat === '' || $normCat === 'all') {
+    $beers = oc_fetch_json_api($OPENCART_API_URL, $OPENCART_API_SECRET, 'food-and-beverage', $lang);
+    if ($beers === null) {
+        $beers = oc_fetch_live_beers($OPENCART_API_URL, $lang);
+    } else {
+        $beers = oc_sort_beers($beers);
+    }
+
+    $parfums = oc_fetch_json_api($OPENCART_API_URL, $OPENCART_API_SECRET, 'parfum', $lang);
+    if ($parfums === null) {
+        $parfums = oc_fetch_live_parfums($OPENCART_API_URL, $lang);
+    } else {
+        $parfums = oc_sort_perfumes($parfums);
+    }
+
+    $products = array_merge($beers, $parfums);
+} elseif ($normCat === 'food-and-beverage') {
+    $beers = oc_fetch_json_api($OPENCART_API_URL, $OPENCART_API_SECRET, 'food-and-beverage', $lang);
+    $products = $beers !== null ? oc_sort_beers($beers) : oc_fetch_live_beers($OPENCART_API_URL, $lang);
+} else {
+    $parfums = oc_fetch_json_api($OPENCART_API_URL, $OPENCART_API_SECRET, $normCat, $lang);
+    $products = $parfums !== null ? oc_sort_perfumes($parfums) : oc_fetch_live_parfums($OPENCART_API_URL, $lang);
+}
+
+if ($slug !== '') {
+    $normSlug = strtolower($slug);
+    $matchSlug = $normSlug === 'twolions-birra-ipa' ? 'twolions-birra-lpa' : $normSlug;
+    $products = array_values(array_filter($products, function ($p) use ($matchSlug) {
+        if (strtolower((string)($p['slug'] ?? '')) === $matchSlug) return true;
+        foreach (($p['formats'] ?? []) as $f) {
+            if (strtolower((string)($f['slug'] ?? '')) === $matchSlug) return true;
+        }
+        return false;
+    }));
+}
+
+echo json_encode([
+    'success'  => true,
+    'category' => $category !== '' ? $category : 'all',
+    'count'    => count($products),
+    'products' => $products,
+], JSON_UNESCAPED_UNICODE);
+`;
+}
+
 const localVars = loadEnvLocal();
 
 const smtpHost =
@@ -531,4 +1059,30 @@ if (existsSync(outDir)) {
   console.log("\n✓ Generato out/contact.php e out/api/contact/index.php per il server ufficiale.");
   console.log(`  → Destinatario configurato (CONTACT_EMAIL_TO): ${contactEmailTo}`);
   console.log(`  → Mittente configurato (CONTACT_EMAIL_FROM): ${contactEmailFrom}\n`);
+
+  const openCartApiUrl =
+    process.env.OPENCART_API_URL ||
+    localVars.OPENCART_API_URL ||
+    "https://shop.twolionsinternational.com";
+  const openCartApiSecret =
+    process.env.OPENCART_API_SECRET ||
+    localVars.OPENCART_API_SECRET ||
+    "TwoLions_LiveSecret_2026_KeySecure";
+
+  const openCartPhpCode = generateOpenCartProductsPhp({
+    openCartApiUrl,
+    openCartApiSecret,
+  });
+
+  writeFileSync(join(outDir, "opencart-products.php"), openCartPhpCode, "utf-8");
+
+  const apiOpenCartDir = join(outDir, "api", "opencart-products");
+  mkdirSync(apiOpenCartDir, { recursive: true });
+  writeFileSync(
+    join(apiOpenCartDir, "index.php"),
+    "<?php\nrequire_once __DIR__ . '/../../opencart-products.php';\n",
+    "utf-8"
+  );
+
+  console.log("✓ Generato out/opencart-products.php e out/api/opencart-products/index.php per il sync live OpenCart.\n");
 }

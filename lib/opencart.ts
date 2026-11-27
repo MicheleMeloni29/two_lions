@@ -42,6 +42,16 @@ function normalizeProductDisplayName(name: string, slug: string): string {
   return name;
 }
 
+function buildFetchCacheInit(
+  revalidate: number,
+  tags: string[]
+): Pick<RequestInit, "cache" | "next"> {
+  if (revalidate <= 0) {
+    return { cache: "no-store" };
+  }
+  return { next: { revalidate, tags } };
+}
+
 function isRealOpenCartImage(url: string): boolean {
   return url.length > 0 && !/no_image|placeholder/i.test(url);
 }
@@ -59,7 +69,8 @@ function normalizeOpenCartImageUrl(rawUrl: string): string {
 async function fetchLiveOpenCartProductImage(
   productId: string,
   languageParam: string,
-  revalidateTag: string
+  revalidateTag: string,
+  revalidate: number
 ): Promise<string | null> {
   try {
     const controller = new AbortController();
@@ -68,7 +79,7 @@ async function fetchLiveOpenCartProductImage(
     const res = await fetch(url, {
       signal: controller.signal,
       headers: { Accept: "text/html" },
-      next: { revalidate: 60, tags: [revalidateTag] },
+      ...buildFetchCacheInit(revalidate, [revalidateTag]),
     });
     clearTimeout(timeout);
     if (!res.ok) return null;
@@ -132,7 +143,8 @@ function sortBeers(products: StoreProduct[]): StoreProduct[] {
 }
 
 async function fetchLiveOpenCartStoreParfums(
-  lang: "it" | "en" = "it"
+  lang: "it" | "en" = "it",
+  revalidate = 60
 ): Promise<StoreProduct[]> {
   const languageParam = lang === "en" ? "en-gb" : "it-it";
   const urls = [
@@ -150,7 +162,7 @@ async function fetchLiveOpenCartStoreParfums(
       const res = await fetch(url, {
         signal: controller.signal,
         headers: { Accept: "text/html" },
-        next: { revalidate: 60, tags: ["opencart-parfum"] },
+        ...buildFetchCacheInit(revalidate, ["opencart-parfum"]),
       });
       clearTimeout(timeout);
 
@@ -269,7 +281,8 @@ async function fetchLiveOpenCartStoreParfums(
 }
 
 async function fetchLiveOpenCartStoreBeers(
-  lang: "it" | "en" = "it"
+  lang: "it" | "en" = "it",
+  revalidate = 60
 ): Promise<StoreProduct[]> {
   const languageParam = lang === "en" ? "en-gb" : "it-it";
   const urls = [
@@ -289,7 +302,7 @@ async function fetchLiveOpenCartStoreBeers(
       const res = await fetch(url, {
         signal: controller.signal,
         headers: { Accept: "text/html" },
-        next: { revalidate: 60, tags: ["opencart-food-and-beverage"] },
+        ...buildFetchCacheInit(revalidate, ["opencart-food-and-beverage"]),
       });
       clearTimeout(timeout);
 
@@ -399,7 +412,8 @@ async function fetchLiveOpenCartStoreBeers(
       const highResImage = await fetchLiveOpenCartProductImage(
         ocId,
         languageParam,
-        "opencart-food-and-beverage"
+        "opencart-food-and-beverage",
+        revalidate
       );
       if (!highResImage) return product;
       return {
@@ -420,7 +434,12 @@ async function fetchLiveOpenCartStoreBeers(
 export async function getOpenCartProducts(
   options: OpenCartFetchOptions = {}
 ): Promise<StoreProduct[] | null> {
-  const { category, slug, lang = "it", revalidate = 60 } = options;
+  const {
+    category,
+    slug,
+    lang = "it",
+    revalidate = process.env.NODE_ENV === "development" ? 0 : 60,
+  } = options;
 
   const endpoints = [
     "/index.php?route=extension/twolions/products",
@@ -443,13 +462,10 @@ export async function getOpenCartProducts(
           Authorization: `Bearer ${OPENCART_API_SECRET}`,
           Accept: "application/json",
         },
-        next: {
-          revalidate,
-          tags: [
-            "opencart-products",
-            ...(category ? [`opencart-${category}`] : []),
-          ],
-        },
+        ...buildFetchCacheInit(revalidate, [
+          "opencart-products",
+          ...(category ? [`opencart-${category}`] : []),
+        ]),
         signal: controller.signal,
       });
 
@@ -519,7 +535,7 @@ export async function getOpenCartProducts(
       (normalizedSlug.includes("birra") || normalizedSlug.includes("beer")))
   ) {
     try {
-      const liveBeers = await fetchLiveOpenCartStoreBeers(lang);
+      const liveBeers = await fetchLiveOpenCartStoreBeers(lang, revalidate);
       if (liveBeers && liveBeers.length > 0) {
         if (slug) {
           const matchSlug =
@@ -543,7 +559,7 @@ export async function getOpenCartProducts(
   // Fallback per categoria "parfum": estrae in tempo reale dalla vetrina pubblica live di OpenCart
   if (!normalizedCategory || normalizedCategory === "parfum") {
     try {
-      const liveParfums = await fetchLiveOpenCartStoreParfums(lang);
+      const liveParfums = await fetchLiveOpenCartStoreParfums(lang, revalidate);
       if (liveParfums && liveParfums.length > 0) {
         if (slug) {
           const filtered = liveParfums.filter(
@@ -580,4 +596,19 @@ export async function getOpenCartProductBySlug(
     return products[0];
   }
   return null;
+}
+
+/**
+ * Recupera tutte le categorie sincronizzate con OpenCart (Food & Beverage + Parfum).
+ */
+export async function getAllLiveOpenCartProducts(
+  lang: "it" | "en" = "it",
+  revalidate?: number
+): Promise<StoreProduct[] | null> {
+  const [beers, parfums] = await Promise.all([
+    getOpenCartProducts({ category: "food-and-beverage", lang, revalidate }),
+    getOpenCartProducts({ category: "parfum", lang, revalidate }),
+  ]);
+  const combined = [...(beers ?? []), ...(parfums ?? [])];
+  return combined.length > 0 ? combined : null;
 }

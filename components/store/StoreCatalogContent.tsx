@@ -5,6 +5,10 @@ import StoreCartDropdown from "@/components/store/StoreCartDropdown";
 import StoreProductGrid from "@/components/store/StoreProductGrid";
 import CompactHeader from "@/components/UI/CompactHeader";
 import { useResetScrollOnMount } from "@/hooks/useResetScrollOnMount";
+import {
+  resolveOpenCartCategoryFromStorePath,
+  useLiveOpenCartProducts,
+} from "@/hooks/useLiveOpenCartProducts";
 import { useSiteLanguage } from "@/hooks/useSiteLanguage";
 import {
   getAllStoreProducts,
@@ -68,10 +72,16 @@ function resolveDisplayPrice(
 export default function StoreCatalogContent({
   contentByLanguage,
   storeBasePath,
-  liveProducts,
+  liveProducts: initialLiveProducts,
 }: StoreCatalogContentProps) {
   const { lang, toggleLang } = useSiteLanguage();
   const content = contentByLanguage[lang];
+  const storeCategory = resolveOpenCartCategoryFromStorePath(storeBasePath);
+  const liveProducts = useLiveOpenCartProducts(
+    storeCategory,
+    initialLiveProducts,
+    lang
+  );
   const products = useMemo(() => {
     if (!liveProducts || liveProducts.length === 0) {
       return content.products;

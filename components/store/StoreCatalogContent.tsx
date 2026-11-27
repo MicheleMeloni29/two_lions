@@ -94,12 +94,18 @@ export default function StoreCatalogContent({
       if (!match) return localProd;
       matchedLiveSlugs.add(match.slug);
       const mergedFormats = mergeFormats(localProd.formats, match.formats);
+      const hasAvailableFormat = Boolean(
+        mergedFormats?.some((f) => f.inStock !== false && f.amountCents > 0)
+      );
       const mergedBase: StoreProduct = {
         ...localProd,
         price: match.price,
         amountCents: match.amountCents,
         quantity: match.quantity,
-        inStock: match.inStock,
+        inStock:
+          mergedFormats && mergedFormats.length > 0
+            ? match.inStock !== false && hasAvailableFormat
+            : match.inStock,
         imageSrc: match.imageSrc || localProd.imageSrc,
         formats: mergedFormats,
       };
@@ -182,6 +188,8 @@ export default function StoreCatalogContent({
             addedToCartLabel={content.addedToCartLabel}
             openProductLabel={content.openProductLabel}
             chooseFormatLabel={content.chooseFormatLabel}
+            outOfStockLabel={lang === "it" ? "Non disponibile" : "Out of stock"}
+            comingSoonLabel={lang === "it" ? "In arrivo" : "Coming soon"}
             sortLabel={content.sortLabel}
             filterLabel={content.filterLabel}
             sortOptions={content.sortOptions}

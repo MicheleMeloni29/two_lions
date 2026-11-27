@@ -20,6 +20,8 @@ type StoreProductGridProps = {
   addedToCartLabel: string;
   openProductLabel: string;
   chooseFormatLabel?: string;
+  outOfStockLabel?: string;
+  comingSoonLabel?: string;
   sortLabel: string;
   filterLabel: string;
   sortOptions: {
@@ -42,6 +44,8 @@ export default function StoreProductGrid({
   addedToCartLabel,
   openProductLabel,
   chooseFormatLabel,
+  outOfStockLabel,
+  comingSoonLabel,
   sortLabel,
   filterLabel,
   sortOptions,
@@ -377,6 +381,8 @@ export default function StoreProductGrid({
               addedToCartLabel={addedToCartLabel}
               openProductLabel={openProductLabel}
               chooseFormatLabel={chooseFormatLabel}
+              outOfStockLabel={outOfStockLabel}
+              comingSoonLabel={comingSoonLabel}
             />
           ))}
         </div>

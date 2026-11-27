@@ -10,6 +10,8 @@ type StoreProductCardProps = {
   addedToCartLabel: string;
   openProductLabel?: string;
   chooseFormatLabel?: string;
+  outOfStockLabel?: string;
+  comingSoonLabel?: string;
 };
 
 export default function StoreProductCard({
@@ -19,11 +21,19 @@ export default function StoreProductCard({
   addedToCartLabel,
   openProductLabel,
   chooseFormatLabel = "Acquista",
+  outOfStockLabel = "Non disponibile",
+  comingSoonLabel = "In arrivo",
 }: StoreProductCardProps) {
   const productHref = `${productBasePath}/${product.slug}`;
   const hasMultipleFormats = Boolean(
     product.formats && product.formats.length > 1
   );
+  const isOutOfStock = product.inStock === false;
+  const isComingSoon =
+    !isOutOfStock &&
+    (hasMultipleFormats
+      ? !product.formats?.some((f) => f.amountCents > 0 && f.inStock !== false)
+      : product.amountCents === 0);
 
   return (
     <article className="group flex h-full flex-col p-2 transition-all duration-300 hover:-translate-y-1 hover:border-[color:var(--color-primary)]/25 hover:shadow-[0_22px_50px_rgba(31,39,92,0.12)] sm:p-3 md:p-5">
@@ -53,7 +63,15 @@ export default function StoreProductCard({
       </Link>
 
       <div className="pt-2.5 sm:pt-3 md:pt-4">
-        {hasMultipleFormats ? (
+        {isOutOfStock || isComingSoon ? (
+          <button
+            type="button"
+            disabled
+            className="inline-flex w-full cursor-not-allowed items-center justify-center border border-zinc-200 bg-zinc-100 px-2.5 py-2.5 text-center text-[10px] uppercase tracking-[0.14em] text-zinc-400 opacity-80 sm:px-4 sm:py-3 sm:text-[11px] sm:tracking-[0.18em] md:px-5 md:py-3 md:text-[12px] md:tracking-[0.22em]"
+          >
+            {isOutOfStock ? outOfStockLabel : comingSoonLabel}
+          </button>
+        ) : hasMultipleFormats ? (
           <Link
             href={productHref}
             className="inline-flex w-full cursor-pointer items-center justify-center border border-[color:var(--color-thirdary)] bg-white px-5 py-3 text-[11px] uppercase tracking-[0.22em] text-[color:var(--color-thirdary)] transition-all duration-300 hover:bg-[color:var(--color-thirdary)] hover:text-[color:var(--color-primary)] sm:text-[12px]"
@@ -66,7 +84,9 @@ export default function StoreProductCard({
             idleLabel={addToCartLabel}
             addedLabel={addedToCartLabel}
             disabled={product.inStock === false || product.amountCents === 0}
-            outOfStockLabel={product.inStock === false ? "Non disponibile" : "In arrivo"}
+            outOfStockLabel={
+              product.inStock === false ? outOfStockLabel : comingSoonLabel
+            }
             className="w-full"
           />
         )}

@@ -647,19 +647,107 @@ function oc_sort_perfumes(array $products): array {
     return $products;
 }
 
-function oc_extract_detail_image(string $html, string $baseUrl): ?string {
-    if (!preg_match('/<div class="image[^"]*">([\\s\\S]*?)<\\/div>/i', $html, $block)) {
-        return null;
+function oc_format_euro_cents(int $cents): string {
+    if ($cents <= 0) return '00,00€';
+    return number_format($cents / 100, 2, ',', '') . '€';
+}
+
+function oc_normalize_format_label(string $rawLabel): array {
+    $cleaned = trim((string)preg_replace('/\\s+/', ' ', $rawLabel));
+    if (preg_match('/^(\\d+(?:[.,]\\d+)?)\\s*(cl|ml|l)$/i', $cleaned, $m)) {
+        $label = $m[1] . ' ' . strtolower($m[2]);
+        $order = (float)str_replace(',', '.', $m[1]);
+    } else {
+        $label = $cleaned;
+        $order = PHP_FLOAT_MAX;
     }
-    $popup = $block[1];
-    $candidate = '';
-    if (preg_match('/<a [^>]*href="([^"]+)"/i', $popup, $hrefM)) {
-        $candidate = $hrefM[1];
-    } elseif (preg_match('/<img [^>]*src="([^"]+)"/i', $popup, $imgM)) {
-        $candidate = $imgM[1];
+    $slugPart = strtolower((string)preg_replace('/[^A-Za-z0-9]+/', '', $cleaned));
+    return ['label' => $label, 'slugPart' => $slugPart, 'order' => $order];
+}
+
+function oc_parse_availability(string $html): bool {
+    if (!preg_match('/<li>\\s*(?:Availability|Disponibilit(?:à|&agrave;|a))\\s*:([^<]+)<\\/li>/i', $html, $availM)) {
+        return false;
     }
-    $normalized = oc_normalize_image_url($candidate, $baseUrl);
-    return oc_is_real_image($normalized) ? $normalized : null;
+    $text = trim((string)preg_replace('/\\s+/', ' ', html_entity_decode($availM[1], ENT_QUOTES, 'UTF-8')));
+    if ($text === '') return false;
+    if (preg_match('/out\\s*of\\s*stock|esaurit|non\\s*disponibil|pre-?order|2-3\\s*days|unavailable/i', $text)) {
+        return false;
+    }
+    if (preg_match('/in\\s*stock|disponibil/i', $text)) {
+        return true;
+    }
+    if (preg_match('/^\\d+$/', $text)) {
+        return ((int)$text) > 0;
+    }
+    return false;
+}
+
+function oc_extract_detail_data(string $html, string $baseUrl, string $baseId, string $baseSlug, int $baseAmountCents): array {
+    $inStock = oc_parse_availability($html);
+    $imageSrc = null;
+    if (preg_match('/<div class="image[^"]*">([\\s\\S]*?)<\\/div>/i', $html, $block)) {
+        $popup = $block[1];
+        $candidate = '';
+        if (preg_match('/<a [^>]*href="([^"]+)"/i', $popup, $hrefM)) {
+            $candidate = $hrefM[1];
+        } elseif (preg_match('/<img [^>]*src="([^"]+)"/i', $popup, $imgM)) {
+            $candidate = $imgM[1];
+        }
+        $normalized = oc_normalize_image_url($candidate, $baseUrl);
+        if (oc_is_real_image($normalized)) {
+            $imageSrc = $normalized;
+        }
+    }
+
+    $formats = [];
+    if (preg_match('/<form id="form-product">([\\s\\S]*?)<\\/form>/i', $html, $formM)) {
+        if (preg_match_all('/<label [^>]*for="input-option-value-\\d+"[^>]*>([\\s\\S]*?)<\\/label>/i', $formM[1], $labelMatches)) {
+            $parsed = [];
+            foreach ($labelMatches[1] as $rawHtmlLabel) {
+                $text = trim((string)preg_replace('/\\s+/', ' ', strip_tags(html_entity_decode($rawHtmlLabel, ENT_QUOTES, 'UTF-8'))));
+                if ($text === '') continue;
+
+                $hasPrice = preg_match('/^(.+?)\\s*\\(\\s*([+-])\\s*[^0-9.,]*([0-9]+(?:[.,][0-9]+)?)\\s*[^)]*\\)\\s*$/', $text, $optM);
+                $rawLabel = $hasPrice ? trim($optM[1]) : $text;
+                $norm = oc_normalize_format_label($rawLabel);
+                if ($norm['slugPart'] === '') continue;
+
+                $finalCents = $baseAmountCents;
+                if ($hasPrice) {
+                    $sign = $optM[2];
+                    $deltaNum = str_replace(',', '.', $optM[3]);
+                    if (is_numeric($deltaNum)) {
+                        $deltaCents = (int)round((float)$deltaNum * 100);
+                        $finalCents = $sign === '-'
+                            ? max(0, $baseAmountCents - $deltaCents)
+                            : ($baseAmountCents + $deltaCents);
+                    }
+                }
+
+                $isFormatInStock = $inStock && $finalCents > 0;
+                $parsed[] = [
+                    'id'           => $baseId . '-' . strtoupper($norm['slugPart']),
+                    'slug'         => $baseSlug . '-' . $norm['slugPart'],
+                    'label'        => $norm['label'],
+                    'price'        => oc_format_euro_cents($finalCents),
+                    'amountCents'  => $finalCents,
+                    'isDiscounted' => false,
+                    'inStock'      => $isFormatInStock,
+                    'quantity'     => $isFormatInStock ? 50 : 0,
+                    '_order'       => $norm['order'],
+                ];
+            }
+
+            usort($parsed, fn($a, $b) => $a['_order'] <=> $b['_order']);
+            foreach ($parsed as $item) {
+                unset($item['_order']);
+                $formats[] = $item;
+            }
+        }
+    }
+
+    return ['imageSrc' => $imageSrc, 'formats' => $formats, 'inStock' => $inStock];
 }
 
 function oc_fetch_json_api(string $baseUrl, string $secret, string $cat, string $lang): ?array {
@@ -782,8 +870,8 @@ function oc_fetch_live_beers(string $baseUrl, string $lang): array {
                         'price'        => $priceInfo['price'],
                         'amountCents'  => $priceInfo['amountCents'],
                         'isDiscounted' => false,
-                        'inStock'      => $priceInfo['amountCents'] > 0,
-                        'quantity'     => 50,
+                        'inStock'      => false,
+                        'quantity'     => 0,
                     ],
                     [
                         'id'           => $baseId . '-50CL',
@@ -792,12 +880,12 @@ function oc_fetch_live_beers(string $baseUrl, string $lang): array {
                         'price'        => $priceInfo['price'],
                         'amountCents'  => $priceInfo['amountCents'],
                         'isDiscounted' => false,
-                        'inStock'      => $priceInfo['amountCents'] > 0,
-                        'quantity'     => 50,
+                        'inStock'      => false,
+                        'quantity'     => 0,
                     ],
                 ],
-                'inStock'          => $priceInfo['amountCents'] > 0,
-                'quantity'         => 100,
+                'inStock'          => false,
+                'quantity'         => 0,
             ];
         }
     }
@@ -809,10 +897,37 @@ function oc_fetch_live_beers(string $baseUrl, string $lang): array {
         }
         $detailPages = oc_http_get_many($detailUrls, 5);
         foreach ($detailPages as $ocId => $detailHtml) {
-            $highRes = oc_extract_detail_image($detailHtml, $baseUrl);
-            if ($highRes !== null) {
-                $items[$ocId]['imageSrc'] = $highRes;
+            $detail = oc_extract_detail_data(
+                $detailHtml,
+                $baseUrl,
+                (string)$items[$ocId]['id'],
+                (string)$items[$ocId]['slug'],
+                (int)$items[$ocId]['amountCents']
+            );
+            if ($detail['imageSrc'] !== null) {
+                $items[$ocId]['imageSrc'] = $detail['imageSrc'];
             }
+            $detailInStock = !empty($detail['inStock']);
+            if (!empty($detail['formats'])) {
+                $items[$ocId]['formats'] = $detail['formats'];
+            } else {
+                foreach ($items[$ocId]['formats'] as &$fmt) {
+                    $fmtOk = $detailInStock && ((int)$fmt['amountCents'] > 0);
+                    $fmt['inStock'] = $fmtOk;
+                    $fmt['quantity'] = $fmtOk ? 50 : 0;
+                }
+                unset($fmt);
+            }
+            $hasFormatInStock = false;
+            foreach ($items[$ocId]['formats'] as $fmt) {
+                if (!empty($fmt['inStock']) && ((int)$fmt['amountCents'] > 0)) {
+                    $hasFormatInStock = true;
+                    break;
+                }
+            }
+            $productInStock = $detailInStock && ($hasFormatInStock || ((int)$items[$ocId]['amountCents'] > 0));
+            $items[$ocId]['inStock'] = $productInStock;
+            $items[$ocId]['quantity'] = $productInStock ? 100 : 0;
         }
     }
 
@@ -888,7 +1003,7 @@ function oc_fetch_live_parfums(string $baseUrl, string $lang): array {
                 $imageSrc = '/Parfum_Bottles/TwoLions_forMan.jpg';
             }
 
-            $items[] = [
+            $items[$ocId] = [
                 'id'               => $baseId,
                 'slug'             => $slug,
                 'category'         => 'Parfum',
@@ -908,8 +1023,8 @@ function oc_fetch_live_parfums(string $baseUrl, string $lang): array {
                         'price'        => '00,00€',
                         'amountCents'  => 0,
                         'isDiscounted' => false,
-                        'inStock'      => true,
-                        'quantity'     => 50,
+                        'inStock'      => false,
+                        'quantity'     => 0,
                     ],
                     [
                         'id'           => $baseId . '-10ML',
@@ -918,17 +1033,42 @@ function oc_fetch_live_parfums(string $baseUrl, string $lang): array {
                         'price'        => '00,00€',
                         'amountCents'  => 0,
                         'isDiscounted' => false,
-                        'inStock'      => true,
-                        'quantity'     => 50,
+                        'inStock'      => false,
+                        'quantity'     => 0,
                     ],
                 ],
-                'inStock'          => true,
-                'quantity'         => 100,
+                'inStock'          => false,
+                'quantity'         => 0,
             ];
         }
     }
 
-    return oc_sort_perfumes($items);
+    if (!empty($items)) {
+        $detailUrls = [];
+        foreach (array_keys($items) as $ocId) {
+            $detailUrls[$ocId] = $baseUrl . '/index.php?route=product/product&product_id=' . $ocId . '&language=' . $languageParam;
+        }
+        $detailPages = oc_http_get_many($detailUrls, 5);
+        foreach ($detailPages as $ocId => $detailHtml) {
+            $detail = oc_extract_detail_data(
+                $detailHtml,
+                $baseUrl,
+                (string)$items[$ocId]['id'],
+                (string)$items[$ocId]['slug'],
+                (int)$items[$ocId]['amountCents']
+            );
+            $detailInStock = !empty($detail['inStock']);
+            $items[$ocId]['inStock'] = $detailInStock;
+            $items[$ocId]['quantity'] = $detailInStock ? 100 : 0;
+            foreach ($items[$ocId]['formats'] as &$fmt) {
+                $fmt['inStock'] = $detailInStock;
+                $fmt['quantity'] = $detailInStock ? 50 : 0;
+            }
+            unset($fmt);
+        }
+    }
+
+    return oc_sort_perfumes(array_values($items));
 }
 
 $normCat = strtolower($category);

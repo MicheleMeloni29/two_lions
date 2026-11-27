@@ -1,4 +1,4 @@
-import type { StoreProduct } from "@/components/store/types";
+import type { StoreProduct, StoreProductFormat } from "@/components/store/types";
 
 export type OpenCartFetchOptions = {
   category?: string;
@@ -66,12 +66,131 @@ function normalizeOpenCartImageUrl(rawUrl: string): string {
   }
 }
 
-async function fetchLiveOpenCartProductImage(
+function formatEuroFromCents(amountCents: number): string {
+  if (amountCents <= 0) return "00,00€";
+  return `${(amountCents / 100).toFixed(2).replace(".", ",")}€`;
+}
+
+function normalizeFormatLabel(rawLabel: string): {
+  label: string;
+  slugPart: string;
+  sizeOrder: number;
+} {
+  const cleaned = rawLabel.replace(/\s+/g, " ").trim();
+  const unitMatch = cleaned.match(/^(\d+(?:[.,]\d+)?)\s*(cl|ml|l)$/i);
+  const label = unitMatch
+    ? `${unitMatch[1]} ${unitMatch[2].toLowerCase()}`
+    : cleaned;
+  const slugPart = cleaned.replace(/[^A-Za-z0-9]+/g, "").toLowerCase();
+  const numericSize = unitMatch
+    ? Number.parseFloat(unitMatch[1].replace(",", "."))
+    : Number.POSITIVE_INFINITY;
+  return { label, slugPart, sizeOrder: numericSize };
+}
+
+function parseOpenCartAvailability(html: string): boolean {
+  const availMatch = html.match(
+    /<li>\s*(?:Availability|Disponibilit(?:à|&agrave;|a))\s*:([^<]+)<\/li>/i
+  );
+  if (!availMatch) return false;
+  const text = availMatch[1].replace(/\s+/g, " ").trim();
+  if (!text) return false;
+  if (
+    /out\s*of\s*stock|esaurit|non\s*disponibil|pre-?order|2-3\s*days|unavailable/i.test(
+      text
+    )
+  ) {
+    return false;
+  }
+  if (/in\s*stock|disponibil/i.test(text)) {
+    return true;
+  }
+  if (/^\d+$/.test(text)) {
+    return Number.parseInt(text, 10) > 0;
+  }
+  return false;
+}
+
+function parseOpenCartProductOptions(
+  html: string,
+  baseId: string,
+  baseSlug: string,
+  baseAmountCents: number,
+  productInStock: boolean
+): StoreProductFormat[] {
+  const formBlock = html.match(/<form id="form-product">([\s\S]*?)<\/form>/i)?.[1];
+  if (!formBlock) return [];
+
+  const labelRegex =
+    /<label [^>]*for="input-option-value-\d+"[^>]*>([\s\S]*?)<\/label>/gi;
+  const parsed: Array<StoreProductFormat & { _order: number }> = [];
+  let match;
+
+  while ((match = labelRegex.exec(formBlock)) !== null) {
+    const text = match[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    if (!text) continue;
+
+    const optionMatch = text.match(
+      /^(.+?)\s*\(\s*([+-])\s*[^0-9.,]*([0-9]+(?:[.,][0-9]+)?)\s*[^)]*\)\s*$/
+    );
+
+    const rawLabel = optionMatch ? optionMatch[1].trim() : text;
+    const { label, slugPart, sizeOrder } = normalizeFormatLabel(rawLabel);
+    if (!slugPart) continue;
+
+    let finalCents = baseAmountCents;
+    if (optionMatch) {
+      const sign = optionMatch[2];
+      const deltaValue = Number.parseFloat(optionMatch[3].replace(",", "."));
+      if (Number.isFinite(deltaValue)) {
+        const deltaCents = Math.round(deltaValue * 100);
+        finalCents =
+          sign === "-"
+            ? Math.max(0, baseAmountCents - deltaCents)
+            : baseAmountCents + deltaCents;
+      }
+    }
+
+    const isFormatInStock = productInStock && finalCents > 0;
+    parsed.push({
+      id: `${baseId}-${slugPart.toUpperCase()}`,
+      slug: `${baseSlug}-${slugPart}`,
+      label,
+      price: formatEuroFromCents(finalCents),
+      amountCents: finalCents,
+      isDiscounted: false,
+      inStock: isFormatInStock,
+      quantity: isFormatInStock ? 50 : 0,
+      _order: sizeOrder,
+    });
+  }
+
+  parsed.sort((a, b) => a._order - b._order);
+  return parsed.map((item) => ({
+    id: item.id,
+    slug: item.slug,
+    label: item.label,
+    price: item.price,
+    amountCents: item.amountCents,
+    isDiscounted: item.isDiscounted,
+    inStock: item.inStock,
+    quantity: item.quantity,
+  }));
+}
+
+async function fetchLiveOpenCartProductDetails(
   productId: string,
   languageParam: string,
   revalidateTag: string,
-  revalidate: number
-): Promise<string | null> {
+  revalidate: number,
+  baseId: string,
+  baseSlug: string,
+  baseAmountCents: number
+): Promise<{
+  imageSrc: string | null;
+  formats: StoreProductFormat[];
+  inStock: boolean;
+}> {
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
@@ -82,21 +201,35 @@ async function fetchLiveOpenCartProductImage(
       ...buildFetchCacheInit(revalidate, [revalidateTag]),
     });
     clearTimeout(timeout);
-    if (!res.ok) return null;
+    if (!res.ok) return { imageSrc: null, formats: [], inStock: false };
 
     const html = await res.text();
+    const inStock = parseOpenCartAvailability(html);
+    let imageSrc: string | null = null;
     const popupBlock = html.match(
       /<div class="image[^"]*">([\s\S]*?)<\/div>/i
     )?.[1];
-    if (!popupBlock) return null;
+    if (popupBlock) {
+      const hrefMatch = popupBlock.match(/<a [^>]*href="([^"]+)"/i);
+      const imgMatch = popupBlock.match(/<img [^>]*src="([^"]+)"/i);
+      const candidate = hrefMatch?.[1] || imgMatch?.[1] || "";
+      const normalized = normalizeOpenCartImageUrl(candidate);
+      if (isRealOpenCartImage(normalized)) {
+        imageSrc = normalized;
+      }
+    }
 
-    const hrefMatch = popupBlock.match(/<a [^>]*href="([^"]+)"/i);
-    const imgMatch = popupBlock.match(/<img [^>]*src="([^"]+)"/i);
-    const candidate = hrefMatch?.[1] || imgMatch?.[1] || "";
-    const normalized = normalizeOpenCartImageUrl(candidate);
-    return isRealOpenCartImage(normalized) ? normalized : null;
+    const formats = parseOpenCartProductOptions(
+      html,
+      baseId,
+      baseSlug,
+      baseAmountCents,
+      inStock
+    );
+
+    return { imageSrc, formats, inStock };
   } catch {
-    return null;
+    return { imageSrc: null, formats: [], inStock: false };
   }
 }
 
@@ -153,7 +286,7 @@ async function fetchLiveOpenCartStoreParfums(
   ];
 
   const seen = new Set<string>();
-  const parsedProducts: StoreProduct[] = [];
+  const parsedProducts: Array<{ ocId: string; product: StoreProduct }> = [];
 
   for (const url of urls) {
     try {
@@ -234,42 +367,45 @@ async function fetchLiveOpenCartStoreParfums(
         }
 
         parsedProducts.push({
-          id: baseId,
-          slug,
-          category: "Parfum",
-          name: displayName,
-          amountCents,
-          price,
-          isDiscounted: false,
-          shortDescription:
-            rawDesc.slice(0, 160) + (rawDesc.length > 160 ? "..." : ""),
-          fullDescription: [rawDesc],
-          imageSrc,
-          imageAlt: displayName,
-          formats: [
-            {
-              id: `${baseId}-50ML`,
-              slug: `${slug}-50ml`,
-              label: "50 ml",
-              price: "00,00€",
-              amountCents: 0,
-              isDiscounted: false,
-              inStock: true,
-              quantity: 50,
-            },
-            {
-              id: `${baseId}-10ML`,
-              slug: `${slug}-10ml`,
-              label: "10 ml",
-              price: "00,00€",
-              amountCents: 0,
-              isDiscounted: false,
-              inStock: true,
-              quantity: 50,
-            },
-          ],
-          inStock: true,
-          quantity: 100,
+          ocId,
+          product: {
+            id: baseId,
+            slug,
+            category: "Parfum",
+            name: displayName,
+            amountCents,
+            price,
+            isDiscounted: false,
+            shortDescription:
+              rawDesc.slice(0, 160) + (rawDesc.length > 160 ? "..." : ""),
+            fullDescription: [rawDesc],
+            imageSrc,
+            imageAlt: displayName,
+            formats: [
+              {
+                id: `${baseId}-50ML`,
+                slug: `${slug}-50ml`,
+                label: "50 ml",
+                price: "00,00€",
+                amountCents: 0,
+                isDiscounted: false,
+                inStock: false,
+                quantity: 0,
+              },
+              {
+                id: `${baseId}-10ML`,
+                slug: `${slug}-10ml`,
+                label: "10 ml",
+                price: "00,00€",
+                amountCents: 0,
+                isDiscounted: false,
+                inStock: false,
+                quantity: 0,
+              },
+            ],
+            inStock: false,
+            quantity: 0,
+          },
         });
       }
     } catch {
@@ -277,7 +413,47 @@ async function fetchLiveOpenCartStoreParfums(
     }
   }
 
-  return sortPerfumes(parsedProducts);
+  const enrichedPerfumes = await Promise.all(
+    parsedProducts.map(async ({ ocId, product }) => {
+      const detail = await fetchLiveOpenCartProductDetails(
+        ocId,
+        languageParam,
+        "opencart-parfum",
+        revalidate,
+        product.id,
+        product.slug,
+        product.amountCents
+      );
+      const nextFormats = product.formats?.map((fmt) => {
+        const matchFmt = detail.formats.find(
+          (df) =>
+            df.label.replace(/\s+/g, "").toLowerCase() ===
+            fmt.label.replace(/\s+/g, "").toLowerCase()
+        );
+        return matchFmt
+          ? {
+              ...fmt,
+              price: matchFmt.price || fmt.price,
+              amountCents: matchFmt.amountCents || fmt.amountCents,
+              inStock: detail.inStock && matchFmt.inStock,
+              quantity: detail.inStock ? matchFmt.quantity : 0,
+            }
+          : {
+              ...fmt,
+              inStock: detail.inStock,
+              quantity: detail.inStock ? 50 : 0,
+            };
+      });
+      return {
+        ...product,
+        formats: nextFormats,
+        inStock: detail.inStock,
+        quantity: detail.inStock ? 100 : 0,
+      };
+    })
+  );
+
+  return sortPerfumes(enrichedPerfumes);
 }
 
 async function fetchLiveOpenCartStoreBeers(
@@ -383,8 +559,8 @@ async function fetchLiveOpenCartStoreBeers(
                 price,
                 amountCents,
                 isDiscounted: false,
-                inStock: amountCents > 0,
-                quantity: 50,
+                inStock: false,
+                quantity: 0,
               },
               {
                 id: `${baseId}-50CL`,
@@ -393,12 +569,12 @@ async function fetchLiveOpenCartStoreBeers(
                 price,
                 amountCents,
                 isDiscounted: false,
-                inStock: amountCents > 0,
-                quantity: 50,
+                inStock: false,
+                quantity: 0,
               },
             ],
-            inStock: amountCents > 0,
-            quantity: 100,
+            inStock: false,
+            quantity: 0,
           },
         });
       }
@@ -409,16 +585,34 @@ async function fetchLiveOpenCartStoreBeers(
 
   const enrichedProducts = await Promise.all(
     parsedProducts.map(async ({ ocId, product }) => {
-      const highResImage = await fetchLiveOpenCartProductImage(
+      const detail = await fetchLiveOpenCartProductDetails(
         ocId,
         languageParam,
         "opencart-food-and-beverage",
-        revalidate
+        revalidate,
+        product.id,
+        product.slug,
+        product.amountCents
       );
-      if (!highResImage) return product;
+      const nextFormats =
+        detail.formats.length > 0
+          ? detail.formats
+          : product.formats?.map((f) => ({
+              ...f,
+              inStock: detail.inStock && f.amountCents > 0,
+              quantity: detail.inStock && f.amountCents > 0 ? 50 : 0,
+            }));
+      const hasFormatInStock = Boolean(
+        nextFormats?.some((f) => f.inStock && f.amountCents > 0)
+      );
+      const productInStock =
+        detail.inStock && (hasFormatInStock || product.amountCents > 0);
       return {
         ...product,
-        imageSrc: highResImage,
+        imageSrc: detail.imageSrc || product.imageSrc,
+        formats: nextFormats,
+        inStock: productInStock,
+        quantity: productInStock ? 100 : 0,
       };
     })
   );

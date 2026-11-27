@@ -29,20 +29,35 @@ function mergeFormats(
   if (!liveFormats || liveFormats.length === 0) return localFormats;
   if (!localFormats || localFormats.length === 0) return liveFormats;
 
-  return localFormats.map((lf) => {
-    const normLabel = lf.label.replace(/\s+/g, "").toLowerCase();
-    const matchFmt = liveFormats.find(
-      (inf) => inf.label.replace(/\s+/g, "").toLowerCase() === normLabel
-    );
-    return matchFmt
-      ? {
-          ...lf,
-          price: matchFmt.price || lf.price,
-          amountCents: matchFmt.amountCents ?? lf.amountCents,
-          inStock: matchFmt.inStock ?? lf.inStock,
-          quantity: matchFmt.quantity ?? lf.quantity,
-        }
-      : lf;
+  return liveFormats.map((liveFmt) => {
+    const normLiveLabel = (liveFmt.sizeLabel || liveFmt.label)
+      .replace(/\s+/g, "")
+      .toLowerCase();
+    const matchLocal =
+      localFormats.find((lf) => lf.slug === liveFmt.slug) ||
+      localFormats.find(
+        (lf) =>
+          lf.label.replace(/\s+/g, "").toLowerCase() ===
+          liveFmt.label.replace(/\s+/g, "").toLowerCase()
+      ) ||
+      localFormats.find(
+        (lf) => lf.label.replace(/\s+/g, "").toLowerCase() === normLiveLabel
+      );
+
+    return {
+      ...(matchLocal ?? {}),
+      ...liveFmt,
+      price:
+        liveFmt.price && liveFmt.price !== "00,00€"
+          ? liveFmt.price
+          : (matchLocal?.price ?? liveFmt.price),
+      amountCents:
+        liveFmt.amountCents > 0
+          ? liveFmt.amountCents
+          : (matchLocal?.amountCents ?? liveFmt.amountCents),
+      inStock: liveFmt.inStock ?? matchLocal?.inStock,
+      quantity: liveFmt.quantity ?? matchLocal?.quantity,
+    };
   });
 }
 
@@ -86,27 +101,34 @@ export default function StoreCatalogContent({
     if (!liveProducts || liveProducts.length === 0) {
       return content.products;
     }
-    const matchedLiveSlugs = new Set<string>();
-    const mergedLocal = content.products.map((localProd) => {
-      const match = liveProducts.find(
-        (lp) => lp.slug === localProd.slug || lp.id === localProd.id
+    const localLookup = content.templateProducts ?? content.products;
+    return liveProducts.map((liveProd) => {
+      const localMatch = localLookup.find(
+        (lp) => lp.slug === liveProd.slug || lp.id === liveProd.id
       );
-      if (!match) return localProd;
-      matchedLiveSlugs.add(match.slug);
-      const mergedFormats = mergeFormats(localProd.formats, match.formats);
+      if (!localMatch) {
+        const resolved = resolveDisplayPrice(liveProd, lang);
+        return {
+          ...liveProd,
+          price: resolved.price,
+          amountCents: resolved.amountCents,
+        };
+      }
+      const mergedFormats = mergeFormats(localMatch.formats, liveProd.formats);
       const hasAvailableFormat = Boolean(
         mergedFormats?.some((f) => f.inStock !== false && f.amountCents > 0)
       );
       const mergedBase: StoreProduct = {
-        ...localProd,
-        price: match.price,
-        amountCents: match.amountCents,
-        quantity: match.quantity,
+        ...localMatch,
+        code: liveProd.code ?? localMatch.code,
+        price: liveProd.price,
+        amountCents: liveProd.amountCents,
+        quantity: liveProd.quantity,
         inStock:
           mergedFormats && mergedFormats.length > 0
-            ? match.inStock !== false && hasAvailableFormat
-            : match.inStock,
-        imageSrc: match.imageSrc || localProd.imageSrc,
+            ? liveProd.inStock !== false && hasAvailableFormat
+            : liveProd.inStock,
+        imageSrc: liveProd.imageSrc || localMatch.imageSrc,
         formats: mergedFormats,
       };
       const resolved = resolveDisplayPrice(mergedBase, lang);
@@ -116,18 +138,7 @@ export default function StoreCatalogContent({
         amountCents: resolved.amountCents,
       };
     });
-    const extraLive = liveProducts
-      .filter((lp) => !matchedLiveSlugs.has(lp.slug))
-      .map((lp) => {
-        const resolved = resolveDisplayPrice(lp, lang);
-        return {
-          ...lp,
-          price: resolved.price,
-          amountCents: resolved.amountCents,
-        };
-      });
-    return [...mergedLocal, ...extraLive];
-  }, [content.products, lang, liveProducts]);
+  }, [content.products, content.templateProducts, lang, liveProducts]);
 
   const categories = useMemo(() => {
     if (content.categories.length > 0) {
@@ -146,7 +157,8 @@ export default function StoreCatalogContent({
     return mergeLiveProductsIntoCatalog(
       getAllStoreProducts(lang),
       liveProducts,
-      storeBasePath
+      storeBasePath,
+      lang
     );
   }, [lang, liveProducts, storeBasePath]);
 

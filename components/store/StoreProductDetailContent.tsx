@@ -15,6 +15,7 @@ import {
 import { useSiteLanguage } from "@/hooks/useSiteLanguage";
 import {
   getAllStoreProducts,
+  localizeFormatOrPackLabel,
   mergeLiveProductsIntoCatalog,
 } from "@/lib/storeCatalog";
 import { cn } from "@/lib/utils";
@@ -194,11 +195,6 @@ export default function StoreProductDetailContent({
     initialLiveProducts,
     lang
   );
-  const localizedProduct = useMemo(
-    () => findLocalizedProduct(content.products, slug),
-    [content.products, slug]
-  );
-
   const activeLiveProduct = useMemo(() => {
     if (!liveProducts || liveProducts.length === 0) {
       return initialProduct ?? null;
@@ -207,34 +203,65 @@ export default function StoreProductDetailContent({
     return found ?? initialProduct ?? null;
   }, [initialProduct, liveProducts, slug]);
 
+  const localizedProduct = useMemo(() => {
+    const activeMatch = findLocalizedProduct(content.products, slug);
+    if (activeMatch) return activeMatch;
+    if (activeLiveProduct && content.templateProducts) {
+      return findLocalizedProduct(content.templateProducts, slug);
+    }
+    return undefined;
+  }, [activeLiveProduct, content.products, content.templateProducts, slug]);
+
   const product = useMemo(() => {
     if (!localizedProduct) return activeLiveProduct;
     if (!activeLiveProduct) return localizedProduct;
+
+    const mergedFormats =
+      activeLiveProduct.formats && activeLiveProduct.formats.length > 0
+        ? activeLiveProduct.formats.map((liveFmt) => {
+            const normLiveSize = (liveFmt.sizeLabel || liveFmt.label)
+              .replace(/\s+/g, "")
+              .toLowerCase();
+            const matchLocal =
+              localizedProduct.formats?.find(
+                (lf) => lf.slug === liveFmt.slug
+              ) ||
+              localizedProduct.formats?.find(
+                (lf) =>
+                  lf.label.replace(/\s+/g, "").toLowerCase() ===
+                  liveFmt.label.replace(/\s+/g, "").toLowerCase()
+              ) ||
+              localizedProduct.formats?.find(
+                (lf) =>
+                  lf.label.replace(/\s+/g, "").toLowerCase() === normLiveSize
+              );
+
+            return {
+              ...(matchLocal ?? {}),
+              ...liveFmt,
+              price:
+                liveFmt.price && liveFmt.price !== "00,00€"
+                  ? liveFmt.price
+                  : (matchLocal?.price ?? liveFmt.price),
+              amountCents:
+                liveFmt.amountCents > 0
+                  ? liveFmt.amountCents
+                  : (matchLocal?.amountCents ?? liveFmt.amountCents),
+              inStock: liveFmt.inStock ?? matchLocal?.inStock,
+              quantity: liveFmt.quantity ?? matchLocal?.quantity,
+            };
+          })
+        : localizedProduct.formats;
+
     return {
       ...localizedProduct,
+      code: activeLiveProduct.code ?? localizedProduct.code,
       price: activeLiveProduct.price,
       amountCents: activeLiveProduct.amountCents,
       quantity: activeLiveProduct.quantity,
       inStock: activeLiveProduct.inStock,
       imageSrc: activeLiveProduct.imageSrc || localizedProduct.imageSrc,
-      formats:
-        activeLiveProduct.formats && activeLiveProduct.formats.length > 0
-          ? localizedProduct.formats?.map((lf) => {
-              const normLabel = lf.label.replace(/\s+/g, "").toLowerCase();
-              const matchFmt = activeLiveProduct.formats?.find(
-                (inf) => inf.label.replace(/\s+/g, "").toLowerCase() === normLabel
-              );
-              return matchFmt
-                ? {
-                    ...lf,
-                    price: matchFmt.price || lf.price,
-                    amountCents: matchFmt.amountCents ?? lf.amountCents,
-                    inStock: matchFmt.inStock ?? lf.inStock,
-                    quantity: matchFmt.quantity ?? lf.quantity,
-                  }
-                : lf;
-            }) || activeLiveProduct.formats
-          : localizedProduct.formats,
+      formats: mergedFormats,
     };
   }, [activeLiveProduct, localizedProduct]);
 
@@ -242,6 +269,10 @@ export default function StoreProductDetailContent({
     if (!product?.formats || product.formats.length === 0) return slug;
     const exactMatch = product.formats.find((f) => f.slug === slug);
     if (exactMatch) return exactMatch.slug;
+    const sizeMatch = product.formats.find((f) =>
+      slug.toLowerCase().includes(`-${(f.sizeLabel || f.label).replace(/\s+/g, "").toLowerCase()}`)
+    );
+    if (sizeMatch) return sizeMatch.slug;
     const format50 = product.formats.find((f) => f.slug.includes("50ml"));
     return format50 ? format50.slug : product.formats[0].slug;
   }, [product, slug]);
@@ -250,12 +281,53 @@ export default function StoreProductDetailContent({
     useState<string>(defaultFormatSlug);
 
   const activeFormat = useMemo(() => {
-    return (
-      product?.formats?.find((f) => f.slug === selectedFormatSlug) ||
-      product?.formats?.[0] ||
-      null
+    if (!product?.formats || product.formats.length === 0) return null;
+    const exact = product.formats.find((f) => f.slug === selectedFormatSlug);
+    if (exact) return exact;
+    const bySize = product.formats.find((f) =>
+      selectedFormatSlug
+        .toLowerCase()
+        .includes(`-${(f.sizeLabel || f.label).replace(/\s+/g, "").toLowerCase()}`)
     );
+    return bySize || product.formats[0] || null;
   }, [product, selectedFormatSlug]);
+
+  const hasPackOptions = useMemo(
+    () => Boolean(product?.formats?.some((f) => Boolean(f.packLabel))),
+    [product]
+  );
+
+  const sizeGroups = useMemo(() => {
+    if (!product?.formats || product.formats.length === 0) return [];
+    const groups: Array<{
+      sizeLabel: string;
+      formats: typeof product.formats;
+      inStock: boolean;
+    }> = [];
+    for (const fmt of product.formats) {
+      const sizeKey = fmt.sizeLabel || fmt.label;
+      let existing = groups.find((g) => g.sizeLabel === sizeKey);
+      if (!existing) {
+        existing = { sizeLabel: sizeKey, formats: [], inStock: false };
+        groups.push(existing);
+      }
+      existing.formats.push(fmt);
+      if (fmt.inStock !== false && fmt.amountCents > 0) {
+        existing.inStock = true;
+      }
+    }
+    return groups;
+  }, [product]);
+
+  const activeSizeLabel = activeFormat?.sizeLabel || activeFormat?.label || "";
+  const activeSizeFormats = useMemo(() => {
+    if (!hasPackOptions) return product?.formats ?? [];
+    return (
+      sizeGroups.find((g) => g.sizeLabel === activeSizeLabel)?.formats ??
+      sizeGroups[0]?.formats ??
+      []
+    );
+  }, [activeSizeLabel, hasPackOptions, product, sizeGroups]);
 
   const currentPrice = activeFormat
     ? activeFormat.price
@@ -278,7 +350,8 @@ export default function StoreProductDetailContent({
     return mergeLiveProductsIntoCatalog(
       getAllStoreProducts(lang),
       liveList,
-      storeBasePath
+      storeBasePath,
+      lang
     );
   }, [lang, activeLiveProduct, liveProducts, storeBasePath]);
 
@@ -398,60 +471,155 @@ export default function StoreProductDetailContent({
                 </p>
               </div>
 
-              {/* SELEZIONE FORMATI (es. 50 ml / 10 ml oppure 33 cl / 50 cl) */}
-              {product.formats && product.formats.length > 1 && (
-                <div className="space-y-3 border-y border-[color:var(--color-primary)]/10 py-5">
-                  <div className="flex items-center justify-between">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[color:var(--color-thirdary)]">
-                      {content.formatLabel ||
-                        (lang === "it" ? "Seleziona Formato" : "Select Size")}
-                    </p>
-                    {activeFormat && (
-                      <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-[color:var(--color-primary)]">
-                        {lang === "it" ? "Scelto:" : "Selected:"}{" "}
-                        <strong className="font-semibold">
-                          {activeFormat.label}
-                        </strong>
-                      </span>
+              {/* SELEZIONE FORMATI (es. 50 ml / 10 ml oppure 33 cl / 50 cl) & CONFEZIONI */}
+              {product.formats &&
+                (product.formats.length > 1 || hasPackOptions) && (
+                  <div className="space-y-4 border-y border-[color:var(--color-primary)]/10 py-5">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[color:var(--color-thirdary)]">
+                          {content.formatLabel ||
+                            (lang === "it"
+                              ? "Seleziona Formato"
+                              : "Select Size")}
+                        </p>
+                        {activeFormat && (
+                          <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-[color:var(--color-primary)]">
+                            {lang === "it" ? "Scelto:" : "Selected:"}{" "}
+                            <strong className="font-semibold">
+                              {localizeFormatOrPackLabel(
+                                activeFormat.label,
+                                lang
+                              )}
+                            </strong>
+                          </span>
+                        )}
+                      </div>
+
+                      {hasPackOptions ? (
+                        <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+                          {sizeGroups.map((group) => {
+                            const isSelected =
+                              group.sizeLabel === activeSizeLabel;
+                            const firstAvailable =
+                              group.formats.find(
+                                (f) =>
+                                  f.inStock !== false && f.amountCents > 0
+                              ) ?? group.formats[0];
+                            return (
+                              <button
+                                key={group.sizeLabel}
+                                type="button"
+                                onClick={() => {
+                                  if (firstAvailable) {
+                                    setSelectedFormatSlug(firstAvailable.slug);
+                                  }
+                                }}
+                                className={cn(
+                                  "flex cursor-pointer flex-col items-center justify-center border px-6 py-3.5 text-center transition-all duration-300 sm:min-w-[8.5rem]",
+                                  isSelected
+                                    ? "border-[color:var(--color-primary)] bg-[color:var(--color-primary)] text-white shadow-md ring-1 ring-[color:var(--color-primary)]"
+                                    : "border-[color:var(--color-primary)]/20 bg-white text-[color:var(--color-primary)] hover:border-[color:var(--color-thirdary)] hover:bg-neutral-50"
+                                )}
+                              >
+                                <span className="text-xs font-semibold uppercase tracking-wider sm:text-sm">
+                                  {group.sizeLabel}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+                          {product.formats.map((format) => {
+                            const isSelected =
+                              activeFormat?.slug === format.slug;
+                            return (
+                              <button
+                                key={format.slug}
+                                type="button"
+                                onClick={() =>
+                                  setSelectedFormatSlug(format.slug)
+                                }
+                                className={cn(
+                                  "flex cursor-pointer flex-col items-center justify-center border px-6 py-3.5 text-center transition-all duration-300 sm:min-w-[8.5rem]",
+                                  isSelected
+                                    ? "border-[color:var(--color-primary)] bg-[color:var(--color-primary)] text-white shadow-md ring-1 ring-[color:var(--color-primary)]"
+                                    : "border-[color:var(--color-primary)]/20 bg-white text-[color:var(--color-primary)] hover:border-[color:var(--color-thirdary)] hover:bg-neutral-50"
+                                )}
+                              >
+                                <span className="text-xs font-semibold uppercase tracking-wider sm:text-sm">
+                                  {format.label}
+                                </span>
+                                {format.price && format.price !== "00,00€" && (
+                                  <span
+                                    className={cn(
+                                      "mt-0.5 text-[10px] tracking-wider",
+                                      isSelected
+                                        ? "text-amber-200"
+                                        : "text-[color:var(--color-thirdary)]"
+                                    )}
+                                  >
+                                    {format.price}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {hasPackOptions && activeSizeFormats.length > 0 && (
+                      <div className="space-y-3 border-t border-[color:var(--color-primary)]/10 pt-4">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[color:var(--color-thirdary)]">
+                          {lang === "it" ? "Confezione" : "Pack Size"}
+                        </p>
+                        <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+                          {activeSizeFormats.map((format) => {
+                            const isSelected =
+                              activeFormat?.slug === format.slug;
+                            const packDisplay = localizeFormatOrPackLabel(
+                              format.packLabel || format.label,
+                              lang
+                            );
+                            return (
+                              <button
+                                key={format.slug}
+                                type="button"
+                                onClick={() =>
+                                  setSelectedFormatSlug(format.slug)
+                                }
+                                className={cn(
+                                  "flex cursor-pointer flex-col items-center justify-center border px-6 py-3.5 text-center transition-all duration-300 sm:min-w-[8.5rem]",
+                                  isSelected
+                                    ? "border-[color:var(--color-primary)] bg-[color:var(--color-primary)] text-white shadow-md ring-1 ring-[color:var(--color-primary)]"
+                                    : "border-[color:var(--color-primary)]/20 bg-white text-[color:var(--color-primary)] hover:border-[color:var(--color-thirdary)] hover:bg-neutral-50"
+                                )}
+                              >
+                                <span className="text-xs font-semibold uppercase tracking-wider sm:text-sm">
+                                  {packDisplay}
+                                </span>
+                                {format.price && format.price !== "00,00€" && (
+                                  <span
+                                    className={cn(
+                                      "mt-0.5 text-[10px] tracking-wider",
+                                      isSelected
+                                        ? "text-amber-200"
+                                        : "text-[color:var(--color-thirdary)]"
+                                    )}
+                                  >
+                                    {format.price}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                     )}
                   </div>
-
-                  <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
-                    {product.formats.map((format) => {
-                      const isSelected = activeFormat?.slug === format.slug;
-                      return (
-                        <button
-                          key={format.slug}
-                          type="button"
-                          onClick={() => setSelectedFormatSlug(format.slug)}
-                          className={cn(
-                            "flex cursor-pointer flex-col items-center justify-center border px-6 py-3.5 text-center transition-all duration-300 sm:min-w-[8.5rem]",
-                            isSelected
-                              ? "border-[color:var(--color-primary)] bg-[color:var(--color-primary)] text-white shadow-md ring-1 ring-[color:var(--color-primary)]"
-                              : "border-[color:var(--color-primary)]/20 bg-white text-[color:var(--color-primary)] hover:border-[color:var(--color-thirdary)] hover:bg-neutral-50"
-                          )}
-                        >
-                          <span className="text-xs font-semibold uppercase tracking-wider sm:text-sm">
-                            {format.label}
-                          </span>
-                          {format.price && format.price !== "00,00€" && (
-                            <span
-                              className={cn(
-                                "mt-0.5 text-[10px] tracking-wider",
-                                isSelected
-                                  ? "text-amber-200"
-                                  : "text-[color:var(--color-thirdary)]"
-                              )}
-                            >
-                              {format.price}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+                )}
 
               {/* AZIONE DI ACQUISTO (Pulsante Carrello) */}
               <div className="space-y-2 pt-1">

@@ -32,21 +32,23 @@ type ProductPageProps = {
 
 export async function generateStaticParams() {
   const live = await getOpenCartProducts({ category: "food-and-beverage" });
-  const staticSlugs = [
-    ...storePageContent.it.products.flatMap((product) => [
-      { slug: product.slug },
-      ...(product.formats?.map((f) => ({ slug: f.slug })) ?? []),
-    ]),
-    // Alias di sicurezza per il link IPA
-    { slug: "twolions-birra-ipa" },
-    { slug: "twolions-birra-ipa-33cl" },
-    { slug: "twolions-birra-ipa-50cl" },
-  ];
+  const staticSlugs = storePageContent.it.products.flatMap((product) => [
+    { slug: product.slug },
+    ...(product.formats?.map((f) => ({ slug: f.slug })) ?? []),
+  ]);
 
   if (live && live.length > 0) {
+    const hasIpa = live.some((p) => p.slug === "twolions-birra-lpa");
     const liveSlugs = live.flatMap((p) => [
       { slug: p.slug },
       ...(p.formats?.map((f) => ({ slug: f.slug })) ?? []),
+      ...(hasIpa && p.slug === "twolions-birra-lpa"
+        ? [
+            { slug: "twolions-birra-ipa" },
+            { slug: "twolions-birra-ipa-33cl" },
+            { slug: "twolions-birra-ipa-50cl" },
+          ]
+        : []),
     ]);
     const allSlugs = Array.from(
       new Set([...staticSlugs.map((s) => s.slug), ...liveSlugs.map((s) => s.slug)])

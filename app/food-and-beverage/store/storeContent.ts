@@ -209,10 +209,20 @@ const beerCopy: Record<"it" | "en", BeerCopy[]> = {
   ],
 };
 
-function buildBeerProducts(lang: "it" | "en"): StoreProduct[] {
-  const categoryLabel = lang === "it" ? "Birra" : "Beer";
+const ACTIVE_STATIC_BEER_SLUGS = new Set(["twolions-birra-lager"]);
 
-  return beerCopy[lang].map((beer) => {
+function buildBeerProducts(
+  lang: "it" | "en",
+  onlyActive = false
+): StoreProduct[] {
+  const categoryLabel = lang === "it" ? "Birra" : "Beer";
+  const source = onlyActive
+    ? beerCopy[lang].filter((beer) =>
+        ACTIVE_STATIC_BEER_SLUGS.has(beer.baseSlug)
+      )
+    : beerCopy[lang];
+
+  return source.map((beer) => {
     const formats: StoreProductFormat[] = [
       {
         id: `${beer.baseId}-33CL`,
@@ -285,7 +295,8 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
       nameAsc: "Nome A-Z",
     },
     categories: ["Birra"],
-    products: buildBeerProducts("it"),
+    products: buildBeerProducts("it", true),
+    templateProducts: buildBeerProducts("it", false),
   },
   en: {
     allProductsLabel: "All",
@@ -316,7 +327,8 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
       nameAsc: "Name A-Z",
     },
     categories: ["Beer"],
-    products: buildBeerProducts("en"),
+    products: buildBeerProducts("en", true),
+    templateProducts: buildBeerProducts("en", false),
   },
 };
 

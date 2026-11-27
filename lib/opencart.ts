@@ -71,21 +71,99 @@ function formatEuroFromCents(amountCents: number): string {
   return `${(amountCents / 100).toFixed(2).replace(".", ",")}€`;
 }
 
-function normalizeFormatLabel(rawLabel: string): {
+type ParsedSizeInfo = {
   label: string;
   slugPart: string;
   sizeOrder: number;
+};
+
+function detectBeerSizeFromText(text: string): ParsedSizeInfo | null {
+  const has33 = /\b33\s*cl\b/i.test(text);
+  const has50 = /\b50\s*cl\b/i.test(text);
+  if (has33 && has50) {
+    return null;
+  }
+  if (has33) {
+    return { label: "33 cl", slugPart: "33cl", sizeOrder: 33 };
+  }
+  if (has50) {
+    return { label: "50 cl", slugPart: "50cl", sizeOrder: 50 };
+  }
+  const genericMatch = text.match(/\b(\d+(?:[.,]\d+)?)\s*(cl|ml|l)\b/i);
+  if (genericMatch) {
+    const unit = genericMatch[2].toLowerCase();
+    return {
+      label: `${genericMatch[1]} ${unit}`,
+      slugPart: `${genericMatch[1].replace(",", ".")}${unit}`.toLowerCase(),
+      sizeOrder: Number.parseFloat(genericMatch[1].replace(",", ".")),
+    };
+  }
+  return null;
+}
+
+function parseOptionLabelParts(
+  rawLabel: string,
+  forcedSize: ParsedSizeInfo | null
+): {
+  label: string;
+  slugPart: string;
+  sizeLabel?: string;
+  packLabel?: string;
+  sortOrder: number;
 } {
   const cleaned = rawLabel.replace(/\s+/g, " ").trim();
-  const unitMatch = cleaned.match(/^(\d+(?:[.,]\d+)?)\s*(cl|ml|l)$/i);
-  const label = unitMatch
-    ? `${unitMatch[1]} ${unitMatch[2].toLowerCase()}`
-    : cleaned;
+  const detectedSize = detectBeerSizeFromText(cleaned);
+  const sizeInfo = detectedSize ?? forcedSize;
+
+  let remainder = cleaned;
+  if (detectedSize) {
+    remainder = cleaned
+      .replace(/\b\d+(?:[.,]\d+)?\s*(?:cl|ml|l)\b/i, "")
+      .replace(/^[\s\-–·|/()]+|[\s\-–·|/()]+$/g, "")
+      .trim();
+  }
+
+  const sizeOrder = sizeInfo?.sizeOrder ?? 999;
+  const packMatch = remainder.match(/(\d+)/);
+  const packOrder = packMatch ? Number.parseInt(packMatch[1], 10) : 1;
+  const sortOrder = sizeOrder * 1000 + packOrder;
+
+  if (remainder.length > 0 && sizeInfo) {
+    const packSlug = remainder.replace(/[^A-Za-z0-9]+/g, "").toLowerCase();
+    return {
+      label: `${sizeInfo.label} · ${remainder}`,
+      slugPart: `${sizeInfo.slugPart}-${packSlug}`,
+      sizeLabel: sizeInfo.label,
+      packLabel: remainder,
+      sortOrder,
+    };
+  }
+
+  if (sizeInfo) {
+    return {
+      label: sizeInfo.label,
+      slugPart: sizeInfo.slugPart,
+      sizeLabel: sizeInfo.label,
+      sortOrder,
+    };
+  }
+
   const slugPart = cleaned.replace(/[^A-Za-z0-9]+/g, "").toLowerCase();
-  const numericSize = unitMatch
-    ? Number.parseFloat(unitMatch[1].replace(",", "."))
-    : Number.POSITIVE_INFINITY;
-  return { label, slugPart, sizeOrder: numericSize };
+  return {
+    label: cleaned,
+    slugPart,
+    packLabel: remainder || cleaned,
+    sortOrder,
+  };
+}
+
+function parseOpenCartProductCode(html: string): string | undefined {
+  const codeMatch = html.match(
+    /<li>\s*(?:Product\s*Code|Codice\s*Prodotto|Modello|Model)\s*:([^<]+)<\/li>/i
+  );
+  if (!codeMatch) return undefined;
+  const code = codeMatch[1].replace(/\s+/g, " ").trim();
+  return code || undefined;
 }
 
 function parseOpenCartAvailability(html: string): boolean {
@@ -116,7 +194,9 @@ function parseOpenCartProductOptions(
   baseId: string,
   baseSlug: string,
   baseAmountCents: number,
-  productInStock: boolean
+  productInStock: boolean,
+  forcedSize: ParsedSizeInfo | null,
+  productCode?: string
 ): StoreProductFormat[] {
   const formBlock = html.match(/<form id="form-product">([\s\S]*?)<\/form>/i)?.[1];
   if (!formBlock) return [];
@@ -135,8 +215,8 @@ function parseOpenCartProductOptions(
     );
 
     const rawLabel = optionMatch ? optionMatch[1].trim() : text;
-    const { label, slugPart, sizeOrder } = normalizeFormatLabel(rawLabel);
-    if (!slugPart) continue;
+    const parts = parseOptionLabelParts(rawLabel, forcedSize);
+    if (!parts.slugPart) continue;
 
     let finalCents = baseAmountCents;
     if (optionMatch) {
@@ -152,16 +232,20 @@ function parseOpenCartProductOptions(
     }
 
     const isFormatInStock = productInStock && finalCents > 0;
+    const formatIdPrefix = productCode || baseId;
     parsed.push({
-      id: `${baseId}-${slugPart.toUpperCase()}`,
-      slug: `${baseSlug}-${slugPart}`,
-      label,
+      id: `${formatIdPrefix}-${parts.slugPart.toUpperCase()}`,
+      slug: `${baseSlug}-${parts.slugPart}`,
+      label: parts.label,
       price: formatEuroFromCents(finalCents),
       amountCents: finalCents,
+      ...(productCode ? { code: productCode } : {}),
+      ...(parts.sizeLabel ? { sizeLabel: parts.sizeLabel } : {}),
+      ...(parts.packLabel ? { packLabel: parts.packLabel } : {}),
       isDiscounted: false,
       inStock: isFormatInStock,
       quantity: isFormatInStock ? 50 : 0,
-      _order: sizeOrder,
+      _order: parts.sortOrder,
     });
   }
 
@@ -172,6 +256,9 @@ function parseOpenCartProductOptions(
     label: item.label,
     price: item.price,
     amountCents: item.amountCents,
+    ...(item.code ? { code: item.code } : {}),
+    ...(item.sizeLabel ? { sizeLabel: item.sizeLabel } : {}),
+    ...(item.packLabel ? { packLabel: item.packLabel } : {}),
     isDiscounted: item.isDiscounted,
     inStock: item.inStock,
     quantity: item.quantity,
@@ -185,11 +272,13 @@ async function fetchLiveOpenCartProductDetails(
   revalidate: number,
   baseId: string,
   baseSlug: string,
-  baseAmountCents: number
+  baseAmountCents: number,
+  forcedSize: ParsedSizeInfo | null = null
 ): Promise<{
   imageSrc: string | null;
   formats: StoreProductFormat[];
   inStock: boolean;
+  productCode?: string;
 }> {
   try {
     const controller = new AbortController();
@@ -205,6 +294,7 @@ async function fetchLiveOpenCartProductDetails(
 
     const html = await res.text();
     const inStock = parseOpenCartAvailability(html);
+    const productCode = parseOpenCartProductCode(html);
     let imageSrc: string | null = null;
     const popupBlock = html.match(
       /<div class="image[^"]*">([\s\S]*?)<\/div>/i
@@ -219,15 +309,19 @@ async function fetchLiveOpenCartProductDetails(
       }
     }
 
+    const effectiveSize =
+      forcedSize ?? (productCode ? detectBeerSizeFromText(productCode) : null);
     const formats = parseOpenCartProductOptions(
       html,
       baseId,
       baseSlug,
       baseAmountCents,
-      inStock
+      inStock,
+      effectiveSize,
+      productCode
     );
 
-    return { imageSrc, formats, inStock };
+    return { imageSrc, formats, inStock, productCode };
   } catch {
     return { imageSrc: null, formats: [], inStock: false };
   }
@@ -456,19 +550,162 @@ async function fetchLiveOpenCartStoreParfums(
   return sortPerfumes(enrichedPerfumes);
 }
 
+function resolveCanonicalBeerSlug(name: string, slug: string): {
+  slug: string;
+  baseId: string;
+  displayName: string;
+} {
+  const nLower = name.toLowerCase();
+  const sLower = slug.toLowerCase();
+  if (nLower.includes("weisse") || nLower.includes("wheat") || sLower.includes("weisse")) {
+    return {
+      slug: "twolions-birra-weisse",
+      baseId: "FB-BEER-WEISSE",
+      displayName: "Two Lions Beer - WEISSE",
+    };
+  }
+  if (nLower.includes("lager") || nLower.includes("lagher") || sLower.includes("lager")) {
+    return {
+      slug: "twolions-birra-lager",
+      baseId: "FB-BEER-LAGER",
+      displayName: "Two Lions Beer - LAGER CHIARA",
+    };
+  }
+  if (nLower.includes("ipa") || nLower.includes("pale ale") || sLower.includes("lpa")) {
+    return {
+      slug: "twolions-birra-lpa",
+      baseId: "FB-BEER-IPA",
+      displayName: "Two Lions Beer - IPA",
+    };
+  }
+  if (nLower.includes("blanche") || nLower.includes("white") || sLower.includes("blanche")) {
+    return {
+      slug: "twolions-birra-blanche",
+      baseId: "FB-BEER-BLANCHE",
+      displayName: "Two Lions Beer - BLANCHE",
+    };
+  }
+  return {
+    slug: slug.replace(/-(33cl|50cl)$/i, ""),
+    baseId: "",
+    displayName: normalizeProductDisplayName(name, slug),
+  };
+}
+
+function groupSplitBeerProducts(products: StoreProduct[]): StoreProduct[] {
+  const groupedBySlug = new Map<string, StoreProduct>();
+
+  for (const rawItem of products) {
+    const canonical = resolveCanonicalBeerSlug(rawItem.name, rawItem.slug);
+    const sizeInfo =
+      detectBeerSizeFromText(rawItem.name) ||
+      detectBeerSizeFromText(rawItem.slug) ||
+      (rawItem.code ? detectBeerSizeFromText(rawItem.code) : null) ||
+      detectBeerSizeFromText(rawItem.id);
+
+    const itemFormats: StoreProductFormat[] =
+      rawItem.formats && rawItem.formats.length > 0
+        ? rawItem.formats
+        : sizeInfo
+          ? [
+              {
+                id:
+                  rawItem.code ||
+                  `${canonical.baseId || rawItem.id}-${sizeInfo.slugPart.toUpperCase()}`,
+                slug: `${canonical.slug}-${sizeInfo.slugPart}`,
+                label: sizeInfo.label,
+                sizeLabel: sizeInfo.label,
+                price: rawItem.price,
+                amountCents: rawItem.amountCents,
+                ...(rawItem.code ? { code: rawItem.code } : {}),
+                isDiscounted: Boolean(rawItem.isDiscounted),
+                inStock: rawItem.inStock !== false && rawItem.amountCents > 0,
+                quantity: rawItem.quantity ?? 0,
+              },
+            ]
+          : [];
+
+    const existing = groupedBySlug.get(canonical.slug);
+    if (!existing) {
+      groupedBySlug.set(canonical.slug, {
+        ...rawItem,
+        id: canonical.baseId || rawItem.id,
+        slug: canonical.slug,
+        name: canonical.displayName,
+        imageAlt: canonical.displayName,
+        formats: itemFormats.length > 0 ? [...itemFormats] : undefined,
+      });
+      continue;
+    }
+
+    const mergedFormats = [...(existing.formats ?? [])];
+    for (const fmt of itemFormats) {
+      const idx = mergedFormats.findIndex((f) => f.slug === fmt.slug);
+      if (idx === -1) {
+        mergedFormats.push(fmt);
+      } else if (fmt.amountCents > 0 || fmt.inStock) {
+        mergedFormats[idx] = fmt;
+      }
+    }
+
+    mergedFormats.sort((a, b) => {
+      const sa =
+        detectBeerSizeFromText(a.sizeLabel || a.label)?.sizeOrder ?? 999;
+      const sb =
+        detectBeerSizeFromText(b.sizeLabel || b.label)?.sizeOrder ?? 999;
+      if (sa !== sb) return sa - sb;
+      const pa = Number.parseInt(
+        (a.packLabel || "").match(/\d+/)?.[0] || "1",
+        10
+      );
+      const pb = Number.parseInt(
+        (b.packLabel || "").match(/\d+/)?.[0] || "1",
+        10
+      );
+      return pa - pb;
+    });
+
+    const isPlaceholderImg = (src: string) =>
+      !src || src.includes("birra_sfondo_mare.png");
+    const nextImageSrc = !isPlaceholderImg(existing.imageSrc)
+      ? existing.imageSrc
+      : rawItem.imageSrc;
+    const anyInStock = mergedFormats.some(
+      (f) => f.inStock !== false && f.amountCents > 0
+    );
+
+    groupedBySlug.set(canonical.slug, {
+      ...existing,
+      amountCents: mergedFormats.length > 1 ? 0 : existing.amountCents,
+      price: mergedFormats.length > 1 ? "00,00€" : existing.price,
+      imageSrc: nextImageSrc,
+      formats: mergedFormats,
+      inStock: anyInStock,
+      quantity: anyInStock ? 100 : 0,
+    });
+  }
+
+  return sortBeers(Array.from(groupedBySlug.values()));
+}
+
 async function fetchLiveOpenCartStoreBeers(
   lang: "it" | "en" = "it",
   revalidate = 60
 ): Promise<StoreProduct[]> {
   const languageParam = lang === "en" ? "en-gb" : "it-it";
   const urls = [
-    `${OPENCART_API_URL}/index.php?route=product/category&path=59_62&language=${languageParam}`,
-    `${OPENCART_API_URL}/index.php?route=product/category&path=59&language=${languageParam}`,
-    `${OPENCART_API_URL}/index.php?route=product/search&search=WEISSE&language=${languageParam}`,
+    `${OPENCART_API_URL}/index.php?route=product/category&path=59_62&language=${languageParam}&limit=100`,
+    `${OPENCART_API_URL}/index.php?route=product/category&path=59&language=${languageParam}&limit=100`,
+    `${OPENCART_API_URL}/index.php?route=product/search&search=WEISSE&language=${languageParam}&limit=100`,
+    `${OPENCART_API_URL}/index.php?route=product/search&search=BEER&language=${languageParam}&limit=100`,
   ];
 
   const seen = new Set<string>();
-  const parsedProducts: Array<{ ocId: string; product: StoreProduct }> = [];
+  const parsedProducts: Array<{
+    ocId: string;
+    forcedSize: ParsedSizeInfo | null;
+    product: StoreProduct;
+  }> = [];
   const categoryLabel = lang === "it" ? "Birra" : "Beer";
 
   for (const url of urls) {
@@ -536,8 +773,10 @@ async function fetchLiveOpenCartStoreBeers(
           ? rawImg
           : "/Food&Beverage/birra_sfondo_mare.png";
 
+        const forcedSize = detectBeerSizeFromText(rawName);
         parsedProducts.push({
           ocId,
+          forcedSize,
           product: {
             id: baseId,
             slug,
@@ -584,7 +823,7 @@ async function fetchLiveOpenCartStoreBeers(
   }
 
   const enrichedProducts = await Promise.all(
-    parsedProducts.map(async ({ ocId, product }) => {
+    parsedProducts.map(async ({ ocId, forcedSize, product }) => {
       const detail = await fetchLiveOpenCartProductDetails(
         ocId,
         languageParam,
@@ -592,23 +831,55 @@ async function fetchLiveOpenCartStoreBeers(
         revalidate,
         product.id,
         product.slug,
-        product.amountCents
+        product.amountCents,
+        forcedSize
       );
-      const nextFormats =
-        detail.formats.length > 0
-          ? detail.formats
-          : product.formats?.map((f) => ({
-              ...f,
-              inStock: detail.inStock && f.amountCents > 0,
-              quantity: detail.inStock && f.amountCents > 0 ? 50 : 0,
-            }));
-      const hasFormatInStock = Boolean(
-        nextFormats?.some((f) => f.inStock && f.amountCents > 0)
+      const effectiveSize =
+        forcedSize ??
+        (detail.productCode
+          ? detectBeerSizeFromText(detail.productCode)
+          : null);
+
+      let nextFormats: StoreProductFormat[];
+      if (detail.formats.length > 0) {
+        nextFormats = detail.formats;
+      } else if (effectiveSize) {
+        const formatInStock = detail.inStock && product.amountCents > 0;
+        nextFormats = [
+          {
+            id:
+              detail.productCode ||
+              `${product.id}-${effectiveSize.slugPart.toUpperCase()}`,
+            slug: `${product.slug}-${effectiveSize.slugPart}`,
+            label: effectiveSize.label,
+            sizeLabel: effectiveSize.label,
+            price: product.price,
+            amountCents: product.amountCents,
+            ...(detail.productCode ? { code: detail.productCode } : {}),
+            isDiscounted: false,
+            inStock: formatInStock,
+            quantity: formatInStock ? 50 : 0,
+          },
+        ];
+      } else {
+        nextFormats =
+          product.formats?.map((f) => ({
+            ...f,
+            ...(detail.productCode ? { code: detail.productCode } : {}),
+            inStock: detail.inStock && f.amountCents > 0,
+            quantity: detail.inStock && f.amountCents > 0 ? 50 : 0,
+          })) ?? [];
+      }
+
+      const hasFormatInStock = nextFormats.some(
+        (f) => f.inStock && f.amountCents > 0
       );
       const productInStock =
         detail.inStock && (hasFormatInStock || product.amountCents > 0);
+
       return {
         ...product,
+        ...(detail.productCode ? { code: detail.productCode } : {}),
         imageSrc: detail.imageSrc || product.imageSrc,
         formats: nextFormats,
         inStock: productInStock,
@@ -617,7 +888,8 @@ async function fetchLiveOpenCartStoreBeers(
     })
   );
 
-  return sortBeers(enrichedProducts);
+  // Raggruppa eventuali prodotti distinti per formato (es. "... 33cl" e "... 50cl") sotto un'unica birra
+  return groupSplitBeerProducts(enrichedProducts);
 }
 
 /**
@@ -702,13 +974,18 @@ export async function getOpenCartProducts(
           if (!category || category.toLowerCase() === "parfum") {
             mapped = sortPerfumes(mapped);
           } else if (category.toLowerCase() === "food-and-beverage") {
-            mapped = sortBeers(mapped);
+            mapped = groupSplitBeerProducts(mapped);
           }
 
           if (slug) {
+            const matchSlug =
+              slug.toLowerCase() === "twolions-birra-ipa"
+                ? "twolions-birra-lpa"
+                : slug.toLowerCase();
             mapped = mapped.filter(
               (p) =>
-                p.slug === slug || p.formats?.some((f) => f.slug === slug)
+                p.slug.toLowerCase() === matchSlug ||
+                p.formats?.some((f) => f.slug.toLowerCase() === matchSlug)
             );
           }
           return mapped;

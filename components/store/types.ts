@@ -29,6 +29,9 @@ export type StoreProductFormat = {
   label: string;
   price: string;
   amountCents: number;
+  code?: string;
+  sizeLabel?: string;
+  packLabel?: string;
   isDiscounted?: boolean;
   inStock?: boolean;
   quantity?: number;
@@ -41,6 +44,7 @@ export type StoreProduct = {
   name: string;
   amountCents: number;
   price: string;
+  code?: string;
   isDiscounted: boolean;
   shortDescription: string;
   fullDescription: string[];
@@ -85,6 +89,7 @@ export type StorePageContent = {
   };
   categories: string[];
   products: StoreProduct[];
+  templateProducts?: StoreProduct[];
 };
 
 export type StoreContentByLanguage = Record<"it" | "en", StorePageContent>;

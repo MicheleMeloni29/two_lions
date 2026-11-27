@@ -652,17 +652,82 @@ function oc_format_euro_cents(int $cents): string {
     return number_format($cents / 100, 2, ',', '') . '€';
 }
 
-function oc_normalize_format_label(string $rawLabel): array {
-    $cleaned = trim((string)preg_replace('/\\s+/', ' ', $rawLabel));
-    if (preg_match('/^(\\d+(?:[.,]\\d+)?)\\s*(cl|ml|l)$/i', $cleaned, $m)) {
-        $label = $m[1] . ' ' . strtolower($m[2]);
-        $order = (float)str_replace(',', '.', $m[1]);
-    } else {
-        $label = $cleaned;
-        $order = PHP_FLOAT_MAX;
+function oc_detect_beer_size(string $text): ?array {
+    $has33 = (bool)preg_match('/\\b33\\s*cl\\b/i', $text);
+    $has50 = (bool)preg_match('/\\b50\\s*cl\\b/i', $text);
+    if ($has33 && $has50) {
+        return null;
     }
+    if ($has33) {
+        return ['label' => '33 cl', 'slugPart' => '33cl', 'sizeOrder' => 33.0];
+    }
+    if ($has50) {
+        return ['label' => '50 cl', 'slugPart' => '50cl', 'sizeOrder' => 50.0];
+    }
+    if (preg_match('/\\b(\\d+(?:[.,]\\d+)?)\\s*(cl|ml|l)\\b/i', $text, $m)) {
+        $unit = strtolower($m[2]);
+        $numStr = str_replace(',', '.', $m[1]);
+        return [
+            'label'     => $m[1] . ' ' . $unit,
+            'slugPart'  => strtolower($numStr . $unit),
+            'sizeOrder' => (float)$numStr,
+        ];
+    }
+    return null;
+}
+
+function oc_parse_option_label_parts(string $rawLabel, ?array $forcedSize): array {
+    $cleaned = trim((string)preg_replace('/\\s+/', ' ', $rawLabel));
+    $detectedSize = oc_detect_beer_size($cleaned);
+    $sizeInfo = $detectedSize ?? $forcedSize;
+
+    $remainder = $cleaned;
+    if ($detectedSize !== null) {
+        $remainder = (string)preg_replace('/\\b\\d+(?:[.,]\\d+)?\\s*(?:cl|ml|l)\\b/i', '', $cleaned, 1);
+        $remainder = trim((string)preg_replace('/^[\\s\\-–·|\\/()]+|[\\s\\-–·|\\/()]+$/u', '', $remainder));
+    }
+
+    $sizeOrder = $sizeInfo['sizeOrder'] ?? 999.0;
+    $packOrder = preg_match('/(\\d+)/', $remainder, $pm) ? (int)$pm[1] : 1;
+    $sortOrder = (int)round($sizeOrder * 1000) + $packOrder;
+
+    if ($remainder !== '' && $sizeInfo !== null) {
+        $packSlug = strtolower((string)preg_replace('/[^A-Za-z0-9]+/', '', $remainder));
+        return [
+            'label'     => $sizeInfo['label'] . ' · ' . $remainder,
+            'slugPart'  => $sizeInfo['slugPart'] . '-' . $packSlug,
+            'sizeLabel' => $sizeInfo['label'],
+            'packLabel' => $remainder,
+            'sortOrder' => $sortOrder,
+        ];
+    }
+
+    if ($sizeInfo !== null) {
+        return [
+            'label'     => $sizeInfo['label'],
+            'slugPart'  => $sizeInfo['slugPart'],
+            'sizeLabel' => $sizeInfo['label'],
+            'packLabel' => null,
+            'sortOrder' => $sortOrder,
+        ];
+    }
+
     $slugPart = strtolower((string)preg_replace('/[^A-Za-z0-9]+/', '', $cleaned));
-    return ['label' => $label, 'slugPart' => $slugPart, 'order' => $order];
+    return [
+        'label'     => $cleaned,
+        'slugPart'  => $slugPart,
+        'sizeLabel' => null,
+        'packLabel' => $remainder !== '' ? $remainder : $cleaned,
+        'sortOrder' => $sortOrder,
+    ];
+}
+
+function oc_parse_product_code(string $html): ?string {
+    if (!preg_match('/<li>\\s*(?:Product\\s*Code|Codice\\s*Prodotto|Modello|Model)\\s*:([^<]+)<\\/li>/i', $html, $m)) {
+        return null;
+    }
+    $code = trim((string)preg_replace('/\\s+/', ' ', html_entity_decode($m[1], ENT_QUOTES, 'UTF-8')));
+    return $code !== '' ? $code : null;
 }
 
 function oc_parse_availability(string $html): bool {
@@ -683,8 +748,9 @@ function oc_parse_availability(string $html): bool {
     return false;
 }
 
-function oc_extract_detail_data(string $html, string $baseUrl, string $baseId, string $baseSlug, int $baseAmountCents): array {
+function oc_extract_detail_data(string $html, string $baseUrl, string $baseId, string $baseSlug, int $baseAmountCents, ?array $forcedSize = null): array {
     $inStock = oc_parse_availability($html);
+    $productCode = oc_parse_product_code($html);
     $imageSrc = null;
     if (preg_match('/<div class="image[^"]*">([\\s\\S]*?)<\\/div>/i', $html, $block)) {
         $popup = $block[1];
@@ -700,6 +766,7 @@ function oc_extract_detail_data(string $html, string $baseUrl, string $baseId, s
         }
     }
 
+    $effectiveSize = $forcedSize ?? ($productCode !== null ? oc_detect_beer_size($productCode) : null);
     $formats = [];
     if (preg_match('/<form id="form-product">([\\s\\S]*?)<\\/form>/i', $html, $formM)) {
         if (preg_match_all('/<label [^>]*for="input-option-value-\\d+"[^>]*>([\\s\\S]*?)<\\/label>/i', $formM[1], $labelMatches)) {
@@ -710,8 +777,8 @@ function oc_extract_detail_data(string $html, string $baseUrl, string $baseId, s
 
                 $hasPrice = preg_match('/^(.+?)\\s*\\(\\s*([+-])\\s*[^0-9.,]*([0-9]+(?:[.,][0-9]+)?)\\s*[^)]*\\)\\s*$/', $text, $optM);
                 $rawLabel = $hasPrice ? trim($optM[1]) : $text;
-                $norm = oc_normalize_format_label($rawLabel);
-                if ($norm['slugPart'] === '') continue;
+                $parts = oc_parse_option_label_parts($rawLabel, $effectiveSize);
+                if ($parts['slugPart'] === '') continue;
 
                 $finalCents = $baseAmountCents;
                 if ($hasPrice) {
@@ -726,17 +793,22 @@ function oc_extract_detail_data(string $html, string $baseUrl, string $baseId, s
                 }
 
                 $isFormatInStock = $inStock && $finalCents > 0;
-                $parsed[] = [
-                    'id'           => $baseId . '-' . strtoupper($norm['slugPart']),
-                    'slug'         => $baseSlug . '-' . $norm['slugPart'],
-                    'label'        => $norm['label'],
+                $idPrefix = $productCode ?? $baseId;
+                $item = [
+                    'id'           => $idPrefix . '-' . strtoupper($parts['slugPart']),
+                    'slug'         => $baseSlug . '-' . $parts['slugPart'],
+                    'label'        => $parts['label'],
                     'price'        => oc_format_euro_cents($finalCents),
                     'amountCents'  => $finalCents,
                     'isDiscounted' => false,
                     'inStock'      => $isFormatInStock,
                     'quantity'     => $isFormatInStock ? 50 : 0,
-                    '_order'       => $norm['order'],
+                    '_order'       => $parts['sortOrder'],
                 ];
+                if ($productCode !== null) $item['code'] = $productCode;
+                if ($parts['sizeLabel'] !== null) $item['sizeLabel'] = $parts['sizeLabel'];
+                if ($parts['packLabel'] !== null) $item['packLabel'] = $parts['packLabel'];
+                $parsed[] = $item;
             }
 
             usort($parsed, fn($a, $b) => $a['_order'] <=> $b['_order']);
@@ -747,7 +819,12 @@ function oc_extract_detail_data(string $html, string $baseUrl, string $baseId, s
         }
     }
 
-    return ['imageSrc' => $imageSrc, 'formats' => $formats, 'inStock' => $inStock];
+    return [
+        'imageSrc'    => $imageSrc,
+        'formats'     => $formats,
+        'inStock'     => $inStock,
+        'productCode' => $productCode,
+    ];
 }
 
 function oc_fetch_json_api(string $baseUrl, string $secret, string $cat, string $lang): ?array {
@@ -794,13 +871,15 @@ function oc_fetch_json_api(string $baseUrl, string $secret, string $cat, string 
 function oc_fetch_live_beers(string $baseUrl, string $lang): array {
     $languageParam = $lang === 'en' ? 'en-gb' : 'it-it';
     $urls = [
-        $baseUrl . '/index.php?route=product/category&path=59_62&language=' . $languageParam,
-        $baseUrl . '/index.php?route=product/category&path=59&language=' . $languageParam,
-        $baseUrl . '/index.php?route=product/search&search=WEISSE&language=' . $languageParam,
+        $baseUrl . '/index.php?route=product/category&path=59_62&language=' . $languageParam . '&limit=100',
+        $baseUrl . '/index.php?route=product/category&path=59&language=' . $languageParam . '&limit=100',
+        $baseUrl . '/index.php?route=product/search&search=WEISSE&language=' . $languageParam . '&limit=100',
+        $baseUrl . '/index.php?route=product/search&search=BEER&language=' . $languageParam . '&limit=100',
     ];
     $pages = oc_http_get_many($urls, 5);
     $seen = [];
     $items = [];
+    $forcedSizes = [];
     $categoryLabel = $lang === 'en' ? 'Beer' : 'Birra';
 
     foreach ($pages as $html) {
@@ -850,6 +929,7 @@ function oc_fetch_live_beers(string $baseUrl, string $lang): array {
                 : '';
             $imageSrc = oc_is_real_image($rawImg) ? $rawImg : '/Food&Beverage/birra_sfondo_mare.png';
 
+            $forcedSizes[$ocId] = oc_detect_beer_size($rawName);
             $items[$ocId] = [
                 'id'               => $baseId,
                 'slug'             => $slug,
@@ -897,27 +977,56 @@ function oc_fetch_live_beers(string $baseUrl, string $lang): array {
         }
         $detailPages = oc_http_get_many($detailUrls, 5);
         foreach ($detailPages as $ocId => $detailHtml) {
+            $forcedSize = $forcedSizes[$ocId] ?? null;
             $detail = oc_extract_detail_data(
                 $detailHtml,
                 $baseUrl,
                 (string)$items[$ocId]['id'],
                 (string)$items[$ocId]['slug'],
-                (int)$items[$ocId]['amountCents']
+                (int)$items[$ocId]['amountCents'],
+                $forcedSize
             );
             if ($detail['imageSrc'] !== null) {
                 $items[$ocId]['imageSrc'] = $detail['imageSrc'];
             }
+            $productCode = $detail['productCode'] ?? null;
+            if ($productCode !== null) {
+                $items[$ocId]['code'] = $productCode;
+            }
+            $effectiveSize = $forcedSize ?? ($productCode !== null ? oc_detect_beer_size($productCode) : null);
             $detailInStock = !empty($detail['inStock']);
+
             if (!empty($detail['formats'])) {
                 $items[$ocId]['formats'] = $detail['formats'];
+            } elseif ($effectiveSize !== null) {
+                $fmtOk = $detailInStock && ((int)$items[$ocId]['amountCents'] > 0);
+                $fmtItem = [
+                    'id'           => $productCode ?? ($items[$ocId]['id'] . '-' . strtoupper($effectiveSize['slugPart'])),
+                    'slug'         => $items[$ocId]['slug'] . '-' . $effectiveSize['slugPart'],
+                    'label'        => $effectiveSize['label'],
+                    'sizeLabel'    => $effectiveSize['label'],
+                    'price'        => $items[$ocId]['price'],
+                    'amountCents'  => $items[$ocId]['amountCents'],
+                    'isDiscounted' => false,
+                    'inStock'      => $fmtOk,
+                    'quantity'     => $fmtOk ? 50 : 0,
+                ];
+                if ($productCode !== null) {
+                    $fmtItem['code'] = $productCode;
+                }
+                $items[$ocId]['formats'] = [$fmtItem];
             } else {
                 foreach ($items[$ocId]['formats'] as &$fmt) {
                     $fmtOk = $detailInStock && ((int)$fmt['amountCents'] > 0);
                     $fmt['inStock'] = $fmtOk;
                     $fmt['quantity'] = $fmtOk ? 50 : 0;
+                    if ($productCode !== null) {
+                        $fmt['code'] = $productCode;
+                    }
                 }
                 unset($fmt);
             }
+
             $hasFormatInStock = false;
             foreach ($items[$ocId]['formats'] as $fmt) {
                 if (!empty($fmt['inStock']) && ((int)$fmt['amountCents'] > 0)) {
@@ -931,7 +1040,60 @@ function oc_fetch_live_beers(string $baseUrl, string $lang): array {
         }
     }
 
-    return oc_sort_beers(array_values($items));
+    $grouped = [];
+    foreach ($items as $item) {
+        $slugKey = $item['slug'];
+        if (!isset($grouped[$slugKey])) {
+            $grouped[$slugKey] = $item;
+            continue;
+        }
+
+        $mergedFormats = $grouped[$slugKey]['formats'] ?? [];
+        foreach (($item['formats'] ?? []) as $fmt) {
+            $foundIdx = -1;
+            foreach ($mergedFormats as $idx => $existingFmt) {
+                if (($existingFmt['slug'] ?? '') === ($fmt['slug'] ?? '')) {
+                    $foundIdx = $idx;
+                    break;
+                }
+            }
+            if ($foundIdx === -1) {
+                $mergedFormats[] = $fmt;
+            } elseif (((int)($fmt['amountCents'] ?? 0) > 0) || !empty($fmt['inStock'])) {
+                $mergedFormats[$foundIdx] = $fmt;
+            }
+        }
+
+        usort($mergedFormats, function ($a, $b) {
+            $sa = oc_detect_beer_size((string)($a['sizeLabel'] ?? $a['label'] ?? ''))['sizeOrder'] ?? 999.0;
+            $sb = oc_detect_beer_size((string)($b['sizeLabel'] ?? $b['label'] ?? ''))['sizeOrder'] ?? 999.0;
+            if ($sa !== $sb) return $sa <=> $sb;
+            $pa = preg_match('/(\\d+)/', (string)($a['packLabel'] ?? ''), $ma) ? (int)$ma[1] : 1;
+            $pb = preg_match('/(\\d+)/', (string)($b['packLabel'] ?? ''), $mb) ? (int)$mb[1] : 1;
+            return $pa <=> $pb;
+        });
+
+        $existingImg = (string)($grouped[$slugKey]['imageSrc'] ?? '');
+        if ($existingImg === '' || str_contains($existingImg, 'birra_sfondo_mare.png')) {
+            $grouped[$slugKey]['imageSrc'] = $item['imageSrc'];
+        }
+        $anyInStock = false;
+        foreach ($mergedFormats as $fmt) {
+            if (!empty($fmt['inStock']) && ((int)($fmt['amountCents'] ?? 0) > 0)) {
+                $anyInStock = true;
+                break;
+            }
+        }
+        if (count($mergedFormats) > 1) {
+            $grouped[$slugKey]['amountCents'] = 0;
+            $grouped[$slugKey]['price'] = '00,00€';
+        }
+        $grouped[$slugKey]['formats'] = $mergedFormats;
+        $grouped[$slugKey]['inStock'] = $anyInStock;
+        $grouped[$slugKey]['quantity'] = $anyInStock ? 100 : 0;
+    }
+
+    return oc_sort_beers(array_values($grouped));
 }
 
 function oc_fetch_live_parfums(string $baseUrl, string $lang): array {

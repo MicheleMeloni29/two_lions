@@ -35,7 +35,8 @@ export default function StoreCheckoutContent({
       mergeLiveProductsIntoCatalog(
         getAllStoreProducts(lang),
         liveProducts,
-        storeBasePath
+        storeBasePath,
+        lang
       ),
     [lang, liveProducts, storeBasePath]
   );
@@ -112,6 +113,12 @@ export default function StoreCheckoutContent({
                     <p className="font-change-serif-bold line-clamp-2 text-[0.92rem] leading-[1.12] tracking-[0.02em] text-[color:var(--color-primary)] sm:text-[1rem] md:line-clamp-none md:text-[1.1rem] md:leading-[1.08]">
                       {product.name}
                     </p>
+                    {(product.code || product.id) && (
+                      <p className="text-[10px] uppercase tracking-[0.16em] text-[color:var(--color-thirdary)] sm:text-[11px]">
+                        {lang === "it" ? "Cod." : "Code"}{" "}
+                        {product.code || product.id}
+                      </p>
+                    )}
                     <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--color-secondary)] sm:text-[12px] sm:tracking-[0.18em]">
                       {content.quantityLabel} {quantity}
                     </p>

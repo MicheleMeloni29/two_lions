@@ -6,7 +6,10 @@ import StoreProductGrid from "@/components/store/StoreProductGrid";
 import CompactHeader from "@/components/UI/CompactHeader";
 import { useResetScrollOnMount } from "@/hooks/useResetScrollOnMount";
 import { useSiteLanguage } from "@/hooks/useSiteLanguage";
-import { getAllStoreProducts } from "@/lib/storeCatalog";
+import {
+  getAllStoreProducts,
+  mergeLiveProductsIntoCatalog,
+} from "@/lib/storeCatalog";
 import type { StoreContentByLanguage, StoreProduct } from "./types";
 
 type StoreCatalogContentProps = {
@@ -124,11 +127,11 @@ export default function StoreCatalogContent({
   }, [content.categories, products]);
 
   const cartProducts = useMemo(() => {
-    const base = getAllStoreProducts(lang);
-    if (!liveProducts || liveProducts.length === 0) return base;
-    const liveWithBase = liveProducts.map((p) => ({ ...p, storeBasePath }));
-    const liveSlugs = new Set(liveWithBase.map((p) => p.slug));
-    return [...base.filter((p) => !liveSlugs.has(p.slug)), ...liveWithBase];
+    return mergeLiveProductsIntoCatalog(
+      getAllStoreProducts(lang),
+      liveProducts,
+      storeBasePath
+    );
   }, [lang, liveProducts, storeBasePath]);
 
   useResetScrollOnMount();

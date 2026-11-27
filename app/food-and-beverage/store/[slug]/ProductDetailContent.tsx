@@ -7,11 +7,13 @@ import { storePageContent } from "../storeContent";
 type ProductDetailContentProps = {
   slug: string;
   initialProduct?: StoreProduct | null;
+  liveProducts?: StoreProduct[] | null;
 };
 
 export default function ProductDetailContent({
   slug,
   initialProduct,
+  liveProducts,
 }: ProductDetailContentProps) {
   return (
     <StoreProductDetailContent
@@ -19,6 +21,7 @@ export default function ProductDetailContent({
       contentByLanguage={storePageContent}
       storeBasePath="/food-and-beverage/store"
       initialProduct={initialProduct}
+      liveProducts={liveProducts}
     />
   );
 }

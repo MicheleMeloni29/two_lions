@@ -42,6 +42,53 @@ function normalizeProductDisplayName(name: string, slug: string): string {
   return name;
 }
 
+function isRealOpenCartImage(url: string): boolean {
+  return url.length > 0 && !/no_image|placeholder/i.test(url);
+}
+
+function normalizeOpenCartImageUrl(rawUrl: string): string {
+  const cleaned = rawUrl.replace(/&amp;/g, "&").trim();
+  if (!cleaned) return "";
+  try {
+    return new URL(cleaned, OPENCART_API_URL).toString();
+  } catch {
+    return cleaned;
+  }
+}
+
+async function fetchLiveOpenCartProductImage(
+  productId: string,
+  languageParam: string,
+  revalidateTag: string
+): Promise<string | null> {
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    const url = `${OPENCART_API_URL}/index.php?route=product/product&product_id=${productId}&language=${languageParam}`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: "text/html" },
+      next: { revalidate: 60, tags: [revalidateTag] },
+    });
+    clearTimeout(timeout);
+    if (!res.ok) return null;
+
+    const html = await res.text();
+    const popupBlock = html.match(
+      /<div class="image[^"]*">([\s\S]*?)<\/div>/i
+    )?.[1];
+    if (!popupBlock) return null;
+
+    const hrefMatch = popupBlock.match(/<a [^>]*href="([^"]+)"/i);
+    const imgMatch = popupBlock.match(/<img [^>]*src="([^"]+)"/i);
+    const candidate = hrefMatch?.[1] || imgMatch?.[1] || "";
+    const normalized = normalizeOpenCartImageUrl(candidate);
+    return isRealOpenCartImage(normalized) ? normalized : null;
+  } catch {
+    return null;
+  }
+}
+
 function parseOpenCartPrice(raw: string): { price: string; amountCents: number } {
   const numeric = raw.replace(/[^0-9.,]/g, "").replace(",", ".");
   const value = Number.parseFloat(numeric);
@@ -232,7 +279,7 @@ async function fetchLiveOpenCartStoreBeers(
   ];
 
   const seen = new Set<string>();
-  const parsedProducts: StoreProduct[] = [];
+  const parsedProducts: Array<{ ocId: string; product: StoreProduct }> = [];
   const categoryLabel = lang === "it" ? "Birra" : "Beer";
 
   for (const url of urls) {
@@ -295,50 +342,51 @@ async function fetchLiveOpenCartStoreBeers(
           displayName = "Two Lions Beer - BLANCHE";
         }
 
-        const rawImg = imgMatch ? imgMatch[1] : "";
-        const hasRealImage =
-          rawImg.length > 0 && !/no_image|placeholder/i.test(rawImg);
-        const imageSrc = hasRealImage
+        const rawImg = normalizeOpenCartImageUrl(imgMatch ? imgMatch[1] : "");
+        const imageSrc = isRealOpenCartImage(rawImg)
           ? rawImg
           : "/Food&Beverage/birra_sfondo_mare.png";
 
         parsedProducts.push({
-          id: baseId,
-          slug,
-          category: categoryLabel,
-          name: displayName,
-          amountCents,
-          price,
-          isDiscounted: false,
-          shortDescription:
-            rawDesc.slice(0, 160) + (rawDesc.length > 160 ? "..." : ""),
-          fullDescription: [rawDesc],
-          imageSrc,
-          imageAlt: displayName,
-          formats: [
-            {
-              id: `${baseId}-33CL`,
-              slug: `${slug}-33cl`,
-              label: "33 cl",
-              price,
-              amountCents,
-              isDiscounted: false,
-              inStock: amountCents > 0,
-              quantity: 50,
-            },
-            {
-              id: `${baseId}-50CL`,
-              slug: `${slug}-50cl`,
-              label: "50 cl",
-              price,
-              amountCents,
-              isDiscounted: false,
-              inStock: amountCents > 0,
-              quantity: 50,
-            },
-          ],
-          inStock: amountCents > 0,
-          quantity: 100,
+          ocId,
+          product: {
+            id: baseId,
+            slug,
+            category: categoryLabel,
+            name: displayName,
+            amountCents,
+            price,
+            isDiscounted: false,
+            shortDescription:
+              rawDesc.slice(0, 160) + (rawDesc.length > 160 ? "..." : ""),
+            fullDescription: [rawDesc],
+            imageSrc,
+            imageAlt: displayName,
+            formats: [
+              {
+                id: `${baseId}-33CL`,
+                slug: `${slug}-33cl`,
+                label: "33 cl",
+                price,
+                amountCents,
+                isDiscounted: false,
+                inStock: amountCents > 0,
+                quantity: 50,
+              },
+              {
+                id: `${baseId}-50CL`,
+                slug: `${slug}-50cl`,
+                label: "50 cl",
+                price,
+                amountCents,
+                isDiscounted: false,
+                inStock: amountCents > 0,
+                quantity: 50,
+              },
+            ],
+            inStock: amountCents > 0,
+            quantity: 100,
+          },
         });
       }
     } catch {
@@ -346,7 +394,22 @@ async function fetchLiveOpenCartStoreBeers(
     }
   }
 
-  return sortBeers(parsedProducts);
+  const enrichedProducts = await Promise.all(
+    parsedProducts.map(async ({ ocId, product }) => {
+      const highResImage = await fetchLiveOpenCartProductImage(
+        ocId,
+        languageParam,
+        "opencart-food-and-beverage"
+      );
+      if (!highResImage) return product;
+      return {
+        ...product,
+        imageSrc: highResImage,
+      };
+    })
+  );
+
+  return sortBeers(enrichedProducts);
 }
 
 /**

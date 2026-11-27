@@ -1,8 +1,28 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import type { StoreProduct } from "@/components/store/types";
 import { getOpenCartProductBySlug, getOpenCartProducts } from "@/lib/opencart";
 import ProductDetailContent from "./ProductDetailContent";
 import { getStoreProduct, storePageContent } from "../storeContent";
+
+function findLiveProductBySlug(
+  liveProducts: StoreProduct[] | null,
+  slug: string
+): StoreProduct | null {
+  if (!liveProducts || liveProducts.length === 0) return null;
+  const normalizedSlug = slug.toLowerCase();
+  const matchSlug =
+    normalizedSlug === "twolions-birra-ipa"
+      ? "twolions-birra-lpa"
+      : normalizedSlug;
+  return (
+    liveProducts.find(
+      (p) =>
+        p.slug.toLowerCase() === matchSlug ||
+        p.formats?.some((f) => f.slug.toLowerCase() === matchSlug)
+    ) ?? null
+  );
+}
 
 type ProductPageProps = {
   params: Promise<{
@@ -58,12 +78,23 @@ export async function generateMetadata({
 
 export default async function ProductPage({ params }: ProductPageProps) {
   const { slug } = await params;
-  const liveProduct = await getOpenCartProductBySlug(slug, "it");
+  const liveProducts = await getOpenCartProducts({
+    category: "food-and-beverage",
+  });
+  const liveProduct =
+    findLiveProductBySlug(liveProducts, slug) ||
+    (await getOpenCartProductBySlug(slug, "it"));
   const product = liveProduct || getStoreProduct("it", slug);
 
   if (!product) {
     notFound();
   }
 
-  return <ProductDetailContent slug={slug} initialProduct={product} />;
+  return (
+    <ProductDetailContent
+      slug={slug}
+      initialProduct={product}
+      liveProducts={liveProducts}
+    />
+  );
 }

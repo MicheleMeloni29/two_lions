@@ -9,7 +9,10 @@ import StoreCartDropdown from "@/components/store/StoreCartDropdown";
 import CompactHeader from "@/components/UI/CompactHeader";
 import { useResetScrollOnMount } from "@/hooks/useResetScrollOnMount";
 import { useSiteLanguage } from "@/hooks/useSiteLanguage";
-import { getAllStoreProducts } from "@/lib/storeCatalog";
+import {
+  getAllStoreProducts,
+  mergeLiveProductsIntoCatalog,
+} from "@/lib/storeCatalog";
 import { cn } from "@/lib/utils";
 import type { StoreContentByLanguage, StoreProduct } from "./types";
 
@@ -18,6 +21,7 @@ type StoreProductDetailContentProps = {
   contentByLanguage: StoreContentByLanguage;
   storeBasePath: string;
   initialProduct?: StoreProduct | null;
+  liveProducts?: StoreProduct[] | null;
 };
 
 type SpecCard = {
@@ -176,6 +180,7 @@ export default function StoreProductDetailContent({
   contentByLanguage,
   storeBasePath,
   initialProduct,
+  liveProducts,
 }: StoreProductDetailContentProps) {
   const { lang, toggleLang } = useSiteLanguage();
   const content = contentByLanguage[lang];
@@ -247,14 +252,18 @@ export default function StoreProductDetailContent({
   const cartSlug = activeFormat ? activeFormat.slug : (product?.slug ?? slug);
 
   const cartProducts = useMemo(() => {
-    const base = getAllStoreProducts(lang);
-    if (!initialProduct) return base;
-    const initialWithBase = { ...initialProduct, storeBasePath };
-    return [
-      ...base.filter((p) => p.slug !== initialProduct.slug),
-      initialWithBase,
-    ];
-  }, [lang, initialProduct, storeBasePath]);
+    const liveList =
+      liveProducts && liveProducts.length > 0
+        ? liveProducts
+        : initialProduct
+          ? [initialProduct]
+          : null;
+    return mergeLiveProductsIntoCatalog(
+      getAllStoreProducts(lang),
+      liveList,
+      storeBasePath
+    );
+  }, [lang, initialProduct, liveProducts, storeBasePath]);
 
   useResetScrollOnMount();
 

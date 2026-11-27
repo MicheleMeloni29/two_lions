@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getOpenCartProducts } from "@/lib/opencart";
 import CheckoutContent from "./CheckoutContent";
 
 export const metadata: Metadata = {
@@ -6,6 +7,15 @@ export const metadata: Metadata = {
   description: "Checkout Parfum Store.",
 };
 
-export default function CheckoutPage() {
-  return <CheckoutContent />;
+export default async function CheckoutPage() {
+  const [liveParfums, liveBeers] = await Promise.all([
+    getOpenCartProducts({ category: "parfum" }),
+    getOpenCartProducts({ category: "food-and-beverage" }),
+  ]);
+  const liveProducts = [...(liveParfums ?? []), ...(liveBeers ?? [])];
+  return (
+    <CheckoutContent
+      liveProducts={liveProducts.length > 0 ? liveProducts : null}
+    />
+  );
 }

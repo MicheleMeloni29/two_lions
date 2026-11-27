@@ -8,22 +8,35 @@ import CompactHeader from "@/components/UI/CompactHeader";
 import { useStoreCart } from "@/hooks/useStoreCart";
 import { useResetScrollOnMount } from "@/hooks/useResetScrollOnMount";
 import { useSiteLanguage } from "@/hooks/useSiteLanguage";
-import { getAllStoreProducts } from "@/lib/storeCatalog";
+import {
+  getAllStoreProducts,
+  mergeLiveProductsIntoCatalog,
+} from "@/lib/storeCatalog";
 import { formatStorePrice } from "@/lib/storePricing";
-import type { StoreContentByLanguage } from "./types";
+import type { StoreContentByLanguage, StoreProduct } from "./types";
 
 type StoreCheckoutContentProps = {
   contentByLanguage: StoreContentByLanguage;
   storeBasePath: string;
+  liveProducts?: StoreProduct[] | null;
 };
 
 export default function StoreCheckoutContent({
   contentByLanguage,
   storeBasePath,
+  liveProducts,
 }: StoreCheckoutContentProps) {
   const { lang, toggleLang } = useSiteLanguage();
   const content = contentByLanguage[lang];
-  const products = useMemo(() => getAllStoreProducts(lang), [lang]);
+  const products = useMemo(
+    () =>
+      mergeLiveProductsIntoCatalog(
+        getAllStoreProducts(lang),
+        liveProducts,
+        storeBasePath
+      ),
+    [lang, liveProducts, storeBasePath]
+  );
   const { cart } = useStoreCart();
 
   useResetScrollOnMount();

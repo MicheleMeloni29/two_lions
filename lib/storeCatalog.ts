@@ -43,3 +43,73 @@ export function getAllStoreProducts(
     ...expandProductFormats(parfumStoreContent[lang].products, "/parfum/store"),
   ];
 }
+
+/**
+ * Aggiorna i prodotti del catalogo carrello/checkout (inclusi i formati espansi)
+ * con immagini, disponibilità e prezzi provenienti dai prodotti live OpenCart.
+ */
+export function mergeLiveProductsIntoCatalog(
+  baseProducts: StoreCatalogProduct[],
+  liveProducts?: StoreProduct[] | null,
+  extraStoreBasePath?: string
+): StoreCatalogProduct[] {
+  if (!liveProducts || liveProducts.length === 0) {
+    return baseProducts;
+  }
+
+  const matchedLiveSlugs = new Set<string>();
+
+  const mergedBase = baseProducts.map((baseItem) => {
+    const match = liveProducts.find(
+      (lp) =>
+        lp.slug === baseItem.slug ||
+        lp.id === baseItem.id ||
+        lp.formats?.some(
+          (f) => f.slug === baseItem.slug || f.id === baseItem.id
+        ) ||
+        baseItem.id.startsWith(`${lp.id}-`) ||
+        baseItem.slug.startsWith(`${lp.slug}-`)
+    );
+    if (!match) return baseItem;
+
+    matchedLiveSlugs.add(match.slug);
+    const matchedFormat = match.formats?.find(
+      (f) => f.slug === baseItem.slug || f.id === baseItem.id
+    );
+    const nextPrice =
+      matchedFormat && matchedFormat.amountCents > 0
+        ? matchedFormat.price
+        : match.slug === baseItem.slug && match.amountCents > 0
+          ? match.price
+          : baseItem.price;
+    const nextAmountCents =
+      matchedFormat && matchedFormat.amountCents > 0
+        ? matchedFormat.amountCents
+        : match.slug === baseItem.slug && match.amountCents > 0
+          ? match.amountCents
+          : baseItem.amountCents;
+
+    return {
+      ...baseItem,
+      imageSrc: match.imageSrc || baseItem.imageSrc,
+      price: nextPrice,
+      amountCents: nextAmountCents,
+      inStock: matchedFormat?.inStock ?? match.inStock ?? baseItem.inStock,
+      quantity: matchedFormat?.quantity ?? match.quantity ?? baseItem.quantity,
+    };
+  });
+
+  if (!extraStoreBasePath) {
+    return mergedBase;
+  }
+
+  const extraLive = liveProducts.filter((lp) => !matchedLiveSlugs.has(lp.slug));
+  if (extraLive.length === 0) {
+    return mergedBase;
+  }
+
+  return [
+    ...mergedBase,
+    ...expandProductFormats(extraLive, extraStoreBasePath),
+  ];
+}

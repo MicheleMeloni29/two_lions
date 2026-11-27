@@ -129,13 +129,13 @@ function sortBeers(products: StoreProduct[]): StoreProduct[] {
   const getOrder = (item: StoreProduct) => {
     const n = item.name.toLowerCase();
     const s = item.slug.toLowerCase();
-    if (n.includes("weisse") || n.includes("wheat") || s.includes("weisse"))
-      return 1;
     if (n.includes("lager") || n.includes("lagher") || s.includes("lager"))
+      return 1;
+    if (n.includes("blanche") || n.includes("white") || s.includes("blanche"))
       return 2;
-    if (n.includes("ipa") || n.includes("pale ale") || s.includes("lpa"))
+    if (n.includes("weisse") || n.includes("wheat") || s.includes("weisse"))
       return 3;
-    if (n.includes("blanche") || s.includes("white") || s.includes("blanche"))
+    if (n.includes("ipa") || n.includes("pale ale") || s.includes("lpa"))
       return 4;
     return 99;
   };

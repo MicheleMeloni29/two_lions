@@ -620,10 +620,10 @@ function oc_sort_beers(array $products): array {
         $order = function ($item) {
             $n = strtolower($item['name'] ?? '');
             $s = strtolower($item['slug'] ?? '');
-            if (str_contains($n, 'weisse') || str_contains($n, 'wheat') || str_contains($s, 'weisse')) return 1;
-            if (str_contains($n, 'lager') || str_contains($n, 'lagher') || str_contains($s, 'lager')) return 2;
-            if (str_contains($n, 'ipa') || str_contains($n, 'pale ale') || str_contains($s, 'lpa')) return 3;
-            if (str_contains($n, 'blanche') || str_contains($n, 'white') || str_contains($s, 'blanche')) return 4;
+            if (str_contains($n, 'lager') || str_contains($n, 'lagher') || str_contains($s, 'lager')) return 1;
+            if (str_contains($n, 'blanche') || str_contains($n, 'white') || str_contains($s, 'blanche')) return 2;
+            if (str_contains($n, 'weisse') || str_contains($n, 'wheat') || str_contains($s, 'weisse')) return 3;
+            if (str_contains($n, 'ipa') || str_contains($n, 'pale ale') || str_contains($s, 'lpa')) return 4;
             return 99;
         };
         return $order($a) <=> $order($b);

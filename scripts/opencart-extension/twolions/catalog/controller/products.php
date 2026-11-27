@@ -272,10 +272,10 @@ class Products extends \Opencart\System\Engine\Controller {
                 $getOrder = function($item) {
                     $n = strtolower($item['name'] ?? '');
                     $s = strtolower($item['slug'] ?? '');
-                    if (stripos($n, 'weisse') !== false || stripos($n, 'wheat') !== false || stripos($s, 'weisse') !== false) return 1;
-                    if (stripos($n, 'lager') !== false || stripos($n, 'lagher') !== false || stripos($s, 'lager') !== false) return 2;
-                    if (stripos($n, 'ipa') !== false || stripos($n, 'pale ale') !== false || stripos($s, 'lpa') !== false) return 3;
-                    if (stripos($n, 'blanche') !== false || stripos($n, 'white') !== false || stripos($s, 'blanche') !== false) return 4;
+                    if (stripos($n, 'lager') !== false || stripos($n, 'lagher') !== false || stripos($s, 'lager') !== false) return 1;
+                    if (stripos($n, 'blanche') !== false || stripos($n, 'white') !== false || stripos($s, 'blanche') !== false) return 2;
+                    if (stripos($n, 'weisse') !== false || stripos($n, 'wheat') !== false || stripos($s, 'weisse') !== false) return 3;
+                    if (stripos($n, 'ipa') !== false || stripos($n, 'pale ale') !== false || stripos($s, 'lpa') !== false) return 4;
                     return 99;
                 };
                 return $getOrder($a) - $getOrder($b);

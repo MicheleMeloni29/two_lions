@@ -47,6 +47,7 @@ function mergeFormats(
     return {
       ...(matchLocal ?? {}),
       ...liveFmt,
+      imageSrc: liveFmt.imageSrc || matchLocal?.imageSrc,
       price:
         liveFmt.price && liveFmt.price !== "00,00€"
           ? liveFmt.price

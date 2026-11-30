@@ -209,7 +209,12 @@ const beerCopy: Record<"it" | "en", BeerCopy[]> = {
   ],
 };
 
-const ACTIVE_STATIC_BEER_SLUGS = new Set(["twolions-birra-lager"]);
+const ACTIVE_STATIC_BEER_SLUGS = new Set([
+  "twolions-birra-lager",
+  "twolions-birra-blanche",
+  "twolions-birra-weisse",
+  "twolions-birra-lpa",
+]);
 
 function buildBeerProducts(
   lang: "it" | "en",

@@ -29,6 +29,7 @@ export type StoreProductFormat = {
   label: string;
   price: string;
   amountCents: number;
+  imageSrc?: string;
   code?: string;
   sizeLabel?: string;
   packLabel?: string;

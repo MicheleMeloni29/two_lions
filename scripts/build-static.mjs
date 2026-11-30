@@ -794,8 +794,12 @@ function oc_extract_detail_data(string $html, string $baseUrl, string $baseId, s
 
                 $isFormatInStock = $inStock && $finalCents > 0;
                 $idPrefix = $productCode ?? $baseId;
+                $suffix = strtoupper($parts['slugPart']);
+                $formatId = str_ends_with(strtoupper($idPrefix), '-' . $suffix)
+                    ? $idPrefix
+                    : ($idPrefix . '-' . $suffix);
                 $item = [
-                    'id'           => $idPrefix . '-' . strtoupper($parts['slugPart']),
+                    'id'           => $formatId,
                     'slug'         => $baseSlug . '-' . $parts['slugPart'],
                     'label'        => $parts['label'],
                     'price'        => oc_format_euro_cents($finalCents),
@@ -1027,6 +1031,14 @@ function oc_fetch_live_beers(string $baseUrl, string $lang): array {
                 unset($fmt);
             }
 
+            $resolvedImg = (string)($items[$ocId]['imageSrc'] ?? '');
+            foreach ($items[$ocId]['formats'] as &$fmt) {
+                if (empty($fmt['imageSrc']) && $resolvedImg !== '') {
+                    $fmt['imageSrc'] = $resolvedImg;
+                }
+            }
+            unset($fmt);
+
             $hasFormatInStock = false;
             foreach ($items[$ocId]['formats'] as $fmt) {
                 if (!empty($fmt['inStock']) && ((int)$fmt['amountCents'] > 0)) {
@@ -1139,7 +1151,7 @@ function oc_fetch_live_parfums(string $baseUrl, string $lang): array {
             );
 
             $slug = 'parfum-product';
-            $imageSrc = preg_match('/<img [^>]*src="([^"]+)"/', $chunk, $imgM) ? $imgM[1] : '';
+            $fallbackImageSrc = '';
             $baseId = 'PF-' . $ocId;
             $displayName = $rawName;
 
@@ -1147,23 +1159,28 @@ function oc_fetch_live_parfums(string $baseUrl, string $lang): array {
                 $slug = 'cagliari-pour-femme-rosso';
                 $baseId = 'PF-CAG-FEMME';
                 $displayName = 'Cagliari pour femme - ROSSO';
-                $imageSrc = '/Parfum_Bottles/Cagliari_pourFemme.jpeg';
+                $fallbackImageSrc = '/Parfum_Bottles/Cagliari_pourFemme.jpeg';
             } elseif (str_contains($nLower, 'homme')) {
                 $slug = 'cagliari-pour-homme-blu';
                 $baseId = 'PF-CAG-HOMME';
                 $displayName = 'Cagliari pour homme - BLU';
-                $imageSrc = '/Parfum_Bottles/Cagliari_pourHomme.jpeg';
+                $fallbackImageSrc = '/Parfum_Bottles/Cagliari_pourHomme.jpeg';
             } elseif (str_contains($nLower, 'unisex')) {
                 $slug = 'cagliari-unisex-rossoblu';
                 $baseId = 'PF-CAG-UNISEX';
                 $displayName = 'Cagliari unisex - ROSSOBLU';
-                $imageSrc = '/Parfum_Bottles/Cagliari_unisex.jpeg';
+                $fallbackImageSrc = '/Parfum_Bottles/Cagliari_unisex.jpeg';
             } elseif (str_contains($nLower, 'two lions') || str_contains($nLower, 'man')) {
                 $slug = 'two-lions-for-man';
                 $baseId = 'PF-TL-MAN';
                 $displayName = 'Two Lions - FOR MAN';
-                $imageSrc = '/Parfum_Bottles/TwoLions_forMan.jpg';
+                $fallbackImageSrc = '/Parfum_Bottles/TwoLions_forMan.jpg';
             }
+
+            $rawImg = preg_match('/<img [^>]*src="([^"]+)"/', $chunk, $imgM)
+                ? oc_normalize_image_url($imgM[1], $baseUrl)
+                : '';
+            $imageSrc = oc_is_real_image($rawImg) ? $rawImg : $fallbackImageSrc;
 
             $items[$ocId] = [
                 'id'               => $baseId,
@@ -1219,10 +1236,20 @@ function oc_fetch_live_parfums(string $baseUrl, string $lang): array {
                 (string)$items[$ocId]['slug'],
                 (int)$items[$ocId]['amountCents']
             );
+            if (!empty($detail['imageSrc'])) {
+                $items[$ocId]['imageSrc'] = $detail['imageSrc'];
+            }
+            if (!empty($detail['productCode'])) {
+                $items[$ocId]['code'] = $detail['productCode'];
+            }
+            $resolvedImg = (string)($items[$ocId]['imageSrc'] ?? '');
             $detailInStock = !empty($detail['inStock']);
             $items[$ocId]['inStock'] = $detailInStock;
             $items[$ocId]['quantity'] = $detailInStock ? 100 : 0;
             foreach ($items[$ocId]['formats'] as &$fmt) {
+                if (empty($fmt['imageSrc']) && $resolvedImg !== '') {
+                    $fmt['imageSrc'] = $resolvedImg;
+                }
                 $fmt['inStock'] = $detailInStock;
                 $fmt['quantity'] = $detailInStock ? 50 : 0;
             }

@@ -233,8 +233,12 @@ function parseOpenCartProductOptions(
 
     const isFormatInStock = productInStock && finalCents > 0;
     const formatIdPrefix = productCode || baseId;
+    const suffix = parts.slugPart.toUpperCase();
+    const formatId = formatIdPrefix.toUpperCase().endsWith(`-${suffix}`)
+      ? formatIdPrefix
+      : `${formatIdPrefix}-${suffix}`;
     parsed.push({
-      id: `${formatIdPrefix}-${parts.slugPart.toUpperCase()}`,
+      id: formatId,
       slug: `${baseSlug}-${parts.slugPart}`,
       label: parts.label,
       price: formatEuroFromCents(finalCents),
@@ -256,6 +260,7 @@ function parseOpenCartProductOptions(
     label: item.label,
     price: item.price,
     amountCents: item.amountCents,
+    ...(item.imageSrc ? { imageSrc: item.imageSrc } : {}),
     ...(item.code ? { code: item.code } : {}),
     ...(item.sizeLabel ? { sizeLabel: item.sizeLabel } : {}),
     ...(item.packLabel ? { packLabel: item.packLabel } : {}),
@@ -434,7 +439,7 @@ async function fetchLiveOpenCartStoreParfums(
         );
 
         let slug = "parfum-product";
-        let imageSrc = imgMatch ? imgMatch[1] : "";
+        let fallbackImageSrc = "";
         let baseId = `PF-${ocId}`;
         let displayName = rawName;
 
@@ -442,23 +447,28 @@ async function fetchLiveOpenCartStoreParfums(
           slug = "cagliari-pour-femme-rosso";
           baseId = "PF-CAG-FEMME";
           displayName = "Cagliari pour femme - ROSSO";
-          imageSrc = "/Parfum_Bottles/Cagliari_pourFemme.jpeg";
+          fallbackImageSrc = "/Parfum_Bottles/Cagliari_pourFemme.jpeg";
         } else if (nLower.includes("homme")) {
           slug = "cagliari-pour-homme-blu";
           baseId = "PF-CAG-HOMME";
           displayName = "Cagliari pour homme - BLU";
-          imageSrc = "/Parfum_Bottles/Cagliari_pourHomme.jpeg";
+          fallbackImageSrc = "/Parfum_Bottles/Cagliari_pourHomme.jpeg";
         } else if (nLower.includes("unisex")) {
           slug = "cagliari-unisex-rossoblu";
           baseId = "PF-CAG-UNISEX";
           displayName = "Cagliari unisex - ROSSOBLU";
-          imageSrc = "/Parfum_Bottles/Cagliari_unisex.jpeg";
+          fallbackImageSrc = "/Parfum_Bottles/Cagliari_unisex.jpeg";
         } else if (nLower.includes("two lions") || nLower.includes("man")) {
           slug = "two-lions-for-man";
           baseId = "PF-TL-MAN";
           displayName = "Two Lions - FOR MAN";
-          imageSrc = "/Parfum_Bottles/TwoLions_forMan.jpg";
+          fallbackImageSrc = "/Parfum_Bottles/TwoLions_forMan.jpg";
         }
+
+        const rawImg = normalizeOpenCartImageUrl(imgMatch ? imgMatch[1] : "");
+        const imageSrc = isRealOpenCartImage(rawImg)
+          ? rawImg
+          : fallbackImageSrc;
 
         parsedProducts.push({
           ocId,
@@ -518,6 +528,7 @@ async function fetchLiveOpenCartStoreParfums(
         product.slug,
         product.amountCents
       );
+      const resolvedImageSrc = detail.imageSrc || product.imageSrc;
       const nextFormats = product.formats?.map((fmt) => {
         const matchFmt = detail.formats.find(
           (df) =>
@@ -527,6 +538,7 @@ async function fetchLiveOpenCartStoreParfums(
         return matchFmt
           ? {
               ...fmt,
+              imageSrc: matchFmt.imageSrc || resolvedImageSrc,
               price: matchFmt.price || fmt.price,
               amountCents: matchFmt.amountCents || fmt.amountCents,
               inStock: detail.inStock && matchFmt.inStock,
@@ -534,12 +546,15 @@ async function fetchLiveOpenCartStoreParfums(
             }
           : {
               ...fmt,
+              imageSrc: fmt.imageSrc || resolvedImageSrc,
               inStock: detail.inStock,
               quantity: detail.inStock ? 50 : 0,
             };
       });
       return {
         ...product,
+        ...(detail.productCode ? { code: detail.productCode } : {}),
+        imageSrc: resolvedImageSrc,
         formats: nextFormats,
         inStock: detail.inStock,
         quantity: detail.inStock ? 100 : 0,
@@ -603,7 +618,7 @@ function groupSplitBeerProducts(products: StoreProduct[]): StoreProduct[] {
       (rawItem.code ? detectBeerSizeFromText(rawItem.code) : null) ||
       detectBeerSizeFromText(rawItem.id);
 
-    const itemFormats: StoreProductFormat[] =
+    const rawFormats: StoreProductFormat[] =
       rawItem.formats && rawItem.formats.length > 0
         ? rawItem.formats
         : sizeInfo
@@ -624,6 +639,10 @@ function groupSplitBeerProducts(products: StoreProduct[]): StoreProduct[] {
               },
             ]
           : [];
+    const itemFormats = rawFormats.map((f) => ({
+      ...f,
+      imageSrc: f.imageSrc || rawItem.imageSrc,
+    }));
 
     const existing = groupedBySlug.get(canonical.slug);
     if (!existing) {
@@ -871,7 +890,12 @@ async function fetchLiveOpenCartStoreBeers(
           })) ?? [];
       }
 
-      const hasFormatInStock = nextFormats.some(
+      const resolvedImageSrc = detail.imageSrc || product.imageSrc;
+      const formatsWithImage = nextFormats.map((f) => ({
+        ...f,
+        imageSrc: f.imageSrc || resolvedImageSrc,
+      }));
+      const hasFormatInStock = formatsWithImage.some(
         (f) => f.inStock && f.amountCents > 0
       );
       const productInStock =
@@ -880,8 +904,8 @@ async function fetchLiveOpenCartStoreBeers(
       return {
         ...product,
         ...(detail.productCode ? { code: detail.productCode } : {}),
-        imageSrc: detail.imageSrc || product.imageSrc,
-        formats: nextFormats,
+        imageSrc: resolvedImageSrc,
+        formats: formatsWithImage,
         inStock: productInStock,
         quantity: productInStock ? 100 : 0,
       };

@@ -239,6 +239,7 @@ export default function StoreProductDetailContent({
             return {
               ...(matchLocal ?? {}),
               ...liveFmt,
+              imageSrc: liveFmt.imageSrc || matchLocal?.imageSrc,
               price:
                 liveFmt.price && liveFmt.price !== "00,00€"
                   ? liveFmt.price
@@ -332,6 +333,8 @@ export default function StoreProductDetailContent({
   const currentPrice = activeFormat
     ? activeFormat.price
     : (product?.price ?? "00,00€");
+  const currentImageSrc =
+    activeFormat?.imageSrc || product?.imageSrc || "";
   const currentAmountCents = activeFormat
     ? activeFormat.amountCents
     : (product?.amountCents ?? 0);
@@ -434,7 +437,7 @@ export default function StoreProductDetailContent({
             <div className="xl:sticky xl:top-32">
               <div className="relative mx-auto flex aspect-square w-full max-w-[26rem] items-center justify-center overflow-hidden sm:aspect-[4/5] xl:max-w-none">
                 <Image
-                  src={product.imageSrc}
+                  src={currentImageSrc}
                   alt={product.imageAlt}
                   fill
                   priority

@@ -44,7 +44,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "Il formato è pensato per organizzare l'essenziale da allenamento mantenendo una presenza visiva pulita e immediatamente riconoscibile.",
           "La grafica coordinata Breda 2026 lo rende adatto anche a team kit, attività promozionali e gifting sportivo.",
         ],
-        imageSrc: "/Breda2026_Merch/BackPack.png",
+        imageSrc: "/Breda2026_Merch/store/BackPack.png",
         imageAlt: "Zaino ufficiale Breda 2026",
       },
       {
@@ -62,7 +62,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "È pensato per accompagnare pubblico, staff e squadra durante eventi, giornate sportive e momenti informali.",
           "Il design coordinato lo rende una referenza immediata per merchandising, fan engagement e kit evento.",
         ],
-        imageSrc: "/Breda2026_Merch/Cap.png",
+        imageSrc: "/Breda2026_Merch/store/Cap.png",
         imageAlt: "Cappellino ufficiale Breda 2026",
       },
       {
@@ -80,7 +80,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "La costruzione visiva mette in primo piano l'identità Breda 2026 e la rende adatta a contesti operativi, promozionali e community.",
           "Può essere abbinata agli altri accessori della collezione per creare un kit sportivo completo e riconoscibile.",
         ],
-        imageSrc: "/Breda2026_Merch/Harness.png",
+        imageSrc: "/Breda2026_Merch/store/Harness.png",
         imageAlt: "Pettorina sportiva Breda 2026",
       },
       {
@@ -98,7 +98,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "Il formato essenziale valorizza l'identità della manifestazione e garantisce coerenza visiva tra staff, partner e ospiti.",
           "È una referenza adatta anche a welcome kit, pacchetti hospitality e attività di community engagement.",
         ],
-        imageSrc: "/Breda2026_Merch/Lanyard.png",
+        imageSrc: "/Breda2026_Merch/store/Lanyard.png",
         imageAlt: "Lanyard ufficiale Breda 2026",
       },
       {
@@ -116,7 +116,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "La referenza è pensata per il pubblico più giovane, per le famiglie e per chi desidera conservare un ricordo riconoscibile dell'evento.",
           "Leo è ideale per fan zone, gifting, iniziative academy e attività di coinvolgimento della community.",
         ],
-        imageSrc: "/Breda2026_Merch/Leo.png",
+        imageSrc: "/Breda2026_Merch/store/Leo.png",
         imageAlt: "Mascotte Leo Breda 2026",
       },
       {
@@ -134,7 +134,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "Il set è pensato per fan, famiglie e attività promozionali che vogliono raccontare lo spirito più coinvolgente dell'evento.",
           "La coppia si presta a gifting, fan experience e contenuti dedicati alla community sportiva.",
         ],
-        imageSrc: "/Breda2026_Merch/Leon&Cino.png",
+        imageSrc: "/Breda2026_Merch/store/Leon&Cino.png",
         imageAlt: "Mascotte Leon e Cino Breda 2026",
       },
       {
@@ -152,7 +152,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "Il design coordinato alla collezione consente di abbinarla facilmente allo zaino e agli altri articoli ufficiali.",
           "È pensata per team kit, uso quotidiano e gifting sportivo con un formato pratico e riconoscibile.",
         ],
-        imageSrc: "/Breda2026_Merch/Pochette.png",
+        imageSrc: "/Breda2026_Merch/store/Pochette.png",
         imageAlt: "Pochette ufficiale Breda 2026",
       },
       {
@@ -170,7 +170,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "La linea unisce presenza sportiva e utilizzo lifestyle, mantenendo il brand dell'evento ben visibile in ogni contesto.",
           "È adatta a match day, hospitality, attività corporate e kit ufficiali coordinati.",
         ],
-        imageSrc: "/Breda2026_Merch/Polo.png",
+        imageSrc: "/Breda2026_Merch/store/Polo.png",
         imageAlt: "Polo ufficiale Breda 2026",
       },
       {
@@ -188,7 +188,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "Il design coordinato consente di abbinarli alla polo e agli accessori della collezione per un look uniforme.",
           "Sono pensati per team kit, sessioni sportive, eventi e merchandising dedicato ai supporter.",
         ],
-        imageSrc: "/Breda2026_Merch/Shorts.png",
+        imageSrc: "/Breda2026_Merch/store/Shorts.png",
         imageAlt: "Shorts ufficiali Breda 2026",
       },
     ],
@@ -236,7 +236,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "The format is built to organize training essentials while maintaining a clean, immediately recognizable visual presence.",
           "Its coordinated Breda 2026 graphics make it suitable for team kits, promotional activities and sports gifting.",
         ],
-        imageSrc: "/Breda2026_Merch/BackPack.png",
+        imageSrc: "/Breda2026_Merch/store/BackPack.png",
         imageAlt: "Official Breda 2026 backpack",
       },
       {
@@ -254,7 +254,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "It is designed for supporters, staff and teams during events, sports days and informal moments.",
           "The coordinated design makes it an immediate choice for merchandising, fan engagement and event kits.",
         ],
-        imageSrc: "/Breda2026_Merch/Cap.png",
+        imageSrc: "/Breda2026_Merch/store/Cap.png",
         imageAlt: "Official Breda 2026 cap",
       },
       {
@@ -272,7 +272,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "Its visual construction foregrounds the Breda 2026 identity across operational, promotional and community contexts.",
           "It can be paired with the collection's other accessories to create a complete, recognizable sports kit.",
         ],
-        imageSrc: "/Breda2026_Merch/Harness.png",
+        imageSrc: "/Breda2026_Merch/store/Harness.png",
         imageAlt: "Breda 2026 sports harness",
       },
       {
@@ -290,7 +290,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "Its essential format highlights the event identity and creates visual consistency across staff, partners and guests.",
           "It also fits welcome kits, hospitality packages and community engagement activities.",
         ],
-        imageSrc: "/Breda2026_Merch/Lanyard.png",
+        imageSrc: "/Breda2026_Merch/store/Lanyard.png",
         imageAlt: "Official Breda 2026 lanyard",
       },
       {
@@ -308,7 +308,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "The item is designed for younger audiences, families and anyone looking for a recognizable event keepsake.",
           "Leo is ideal for fan zones, gifting, academy initiatives and community engagement activities.",
         ],
-        imageSrc: "/Breda2026_Merch/Leo.png",
+        imageSrc: "/Breda2026_Merch/store/Leo.png",
         imageAlt: "Breda 2026 Leo mascot",
       },
       {
@@ -326,7 +326,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "The set is designed for fans, families and promotional activities that express the event's most engaging spirit.",
           "The duo works naturally across gifting, fan experiences and sports community content.",
         ],
-        imageSrc: "/Breda2026_Merch/Leon&Cino.png",
+        imageSrc: "/Breda2026_Merch/store/Leon&Cino.png",
         imageAlt: "Breda 2026 Leon and Cino mascots",
       },
       {
@@ -344,7 +344,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "Its coordinated collection design makes it easy to pair with the backpack and other official items.",
           "It is designed for team kits, everyday use and sports gifting in a practical, recognizable format.",
         ],
-        imageSrc: "/Breda2026_Merch/Pochette.png",
+        imageSrc: "/Breda2026_Merch/store/Pochette.png",
         imageAlt: "Official Breda 2026 pochette",
       },
       {
@@ -362,7 +362,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "The line combines sports presence and lifestyle use while keeping the event brand clearly visible in every setting.",
           "It fits match days, hospitality, corporate activities and coordinated official kits.",
         ],
-        imageSrc: "/Breda2026_Merch/Polo.png",
+        imageSrc: "/Breda2026_Merch/store/Polo.png",
         imageAlt: "Official Breda 2026 polo",
       },
       {
@@ -380,7 +380,7 @@ export const storePageContent: Record<"it" | "en", StorePageContent> = {
           "The coordinated design pairs naturally with the polo and collection accessories for a consistent look.",
           "They are designed for team kits, sports sessions, events and supporter merchandise.",
         ],
-        imageSrc: "/Breda2026_Merch/Shorts.png",
+        imageSrc: "/Breda2026_Merch/store/Shorts.png",
         imageAlt: "Official Breda 2026 shorts",
       },
     ],

@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import AddToCartButton from "@/components/store/AddToCartButton";
 import StoreCartDropdown from "@/components/store/StoreCartDropdown";
+import StoreProductImage from "@/components/store/StoreProductImage";
 import CompactHeader from "@/components/UI/CompactHeader";
 import { useResetScrollOnMount } from "@/hooks/useResetScrollOnMount";
 import {
@@ -240,6 +240,7 @@ export default function StoreProductDetailContent({
               ...(matchLocal ?? {}),
               ...liveFmt,
               imageSrc: liveFmt.imageSrc || matchLocal?.imageSrc,
+              fallbackImageSrc: matchLocal?.imageSrc ?? matchLocal?.fallbackImageSrc,
               price:
                 liveFmt.price && liveFmt.price !== "00,00€"
                   ? liveFmt.price
@@ -262,6 +263,7 @@ export default function StoreProductDetailContent({
       quantity: activeLiveProduct.quantity,
       inStock: activeLiveProduct.inStock,
       imageSrc: activeLiveProduct.imageSrc || localizedProduct.imageSrc,
+      fallbackImageSrc: localizedProduct.imageSrc,
       formats: mergedFormats,
     };
   }, [activeLiveProduct, localizedProduct]);
@@ -335,6 +337,8 @@ export default function StoreProductDetailContent({
     : (product?.price ?? "00,00€");
   const currentImageSrc =
     activeFormat?.imageSrc || product?.imageSrc || "";
+  const currentFallbackImageSrc =
+    activeFormat?.fallbackImageSrc || product?.fallbackImageSrc;
   const currentAmountCents = activeFormat
     ? activeFormat.amountCents
     : (product?.amountCents ?? 0);
@@ -435,16 +439,15 @@ export default function StoreProductDetailContent({
           <div className="grid gap-6 sm:gap-8 lg:gap-10 xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] xl:items-start">
             {/* COLONNA SINISTRA: Foto del Prodotto (Sticky su desktop) */}
             <div className="xl:sticky xl:top-32">
-              <div className="relative mx-auto flex aspect-square w-full max-w-[26rem] items-center justify-center overflow-hidden sm:aspect-[4/5] xl:max-w-none">
-                <Image
-                  src={currentImageSrc}
-                  alt={product.imageAlt}
-                  fill
-                  priority
-                  sizes="(min-width: 1280px) 42vw, (min-width: 640px) 70vw, 100vw"
-                  className="object-contain transition-transform duration-700 hover:scale-[1.03]"
-                />
-              </div>
+              <StoreProductImage
+                src={currentImageSrc}
+                fallbackSrc={currentFallbackImageSrc}
+                alt={product.imageAlt}
+                priority
+                sizes="(min-width: 1280px) 42vw, (min-width: 640px) 70vw, 100vw"
+                containerClassName="mx-auto max-w-[26rem] xl:max-w-none"
+                className="transition-transform duration-700 hover:scale-[1.03]"
+              />
             </div>
 
             {/* COLONNA DESTRA: Dettagli, Formati, Acquisto e Descrizione COMPLETA */}

@@ -582,12 +582,37 @@ function oc_is_real_image(string $url): bool {
     return $url !== '' && !preg_match('/no_image|placeholder/i', $url);
 }
 
+function oc_strip_image_cache_path(string $url): string {
+    if (!preg_match('#/image/cache/#i', $url)) {
+        return $url;
+    }
+    $parts = parse_url($url);
+    if (!is_array($parts) || empty($parts['path'])) {
+        $replaced = preg_replace('#/image/cache/#i', '/image/', $url, 1);
+        return (string)preg_replace('/-\\d+x\\d+(?=\\.[a-z0-9]+$)/i', '', (string)$replaced);
+    }
+    $path = (string)preg_replace('#/image/cache/#i', '/image/', $parts['path'], 1);
+    $path = (string)preg_replace('/-\\d+x\\d+(?=\\.[a-z0-9]+$)/i', '', $path);
+    $rebuilt = '';
+    if (!empty($parts['scheme'])) {
+        $rebuilt .= $parts['scheme'] . '://';
+        if (!empty($parts['host'])) {
+            $rebuilt .= $parts['host'];
+            if (!empty($parts['port'])) $rebuilt .= ':' . $parts['port'];
+        }
+    }
+    $rebuilt .= $path;
+    if (!empty($parts['query'])) $rebuilt .= '?' . $parts['query'];
+    return $rebuilt;
+}
+
 function oc_normalize_image_url(string $rawUrl, string $baseUrl): string {
     $cleaned = trim(html_entity_decode($rawUrl, ENT_QUOTES, 'UTF-8'));
     if ($cleaned === '') return '';
-    if (preg_match('#^https?://#i', $cleaned)) return $cleaned;
-    if (str_starts_with($cleaned, '//')) return 'https:' . $cleaned;
-    return rtrim($baseUrl, '/') . '/' . ltrim($cleaned, '/');
+    if (preg_match('#^/(Food&Beverage|Parfum_Bottles|Breda2026_Merch)/#', $cleaned)) return $cleaned;
+    if (preg_match('#^https?://#i', $cleaned)) return oc_strip_image_cache_path($cleaned);
+    if (str_starts_with($cleaned, '//')) return oc_strip_image_cache_path('https:' . $cleaned);
+    return oc_strip_image_cache_path(rtrim($baseUrl, '/') . '/' . ltrim($cleaned, '/'));
 }
 
 function oc_parse_price(string $raw): array {
@@ -848,6 +873,15 @@ function oc_fetch_json_api(string $baseUrl, string $secret, string $cat, string 
                 $mapped = [];
                 foreach ($data['products'] as $p) {
                     $displayName = oc_normalize_display_name((string)($p['name'] ?? ''), (string)($p['slug'] ?? ''));
+                    $formats = $p['formats'] ?? null;
+                    if (is_array($formats)) {
+                        foreach ($formats as &$fmt) {
+                            if (!empty($fmt['imageSrc'])) {
+                                $fmt['imageSrc'] = oc_normalize_image_url((string)$fmt['imageSrc'], $baseUrl);
+                            }
+                        }
+                        unset($fmt);
+                    }
                     $mapped[] = [
                         'id'               => $p['id'],
                         'slug'             => $p['slug'],
@@ -860,7 +894,7 @@ function oc_fetch_json_api(string $baseUrl, string $secret, string $cat, string 
                         'fullDescription'  => is_array($p['fullDescription'] ?? null) ? $p['fullDescription'] : [(string)($p['shortDescription'] ?? '')],
                         'imageSrc'         => oc_normalize_image_url((string)($p['imageSrc'] ?? ''), $baseUrl),
                         'imageAlt'         => $displayName,
-                        'formats'          => $p['formats'] ?? null,
+                        'formats'          => $formats,
                         'inStock'          => isset($p['inStock']) ? (bool)$p['inStock'] : ((int)($p['quantity'] ?? 0) > 0),
                         'quantity'         => (int)($p['quantity'] ?? 0),
                     ];

@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { formatStorePrice } from "@/lib/storePricing";
 import { useStoreCart } from "@/hooks/useStoreCart";
+import StoreProductImage from "./StoreProductImage";
 import type { StoreCatalogProduct } from "./types";
 
 type StoreCartDropdownProps = {
@@ -132,14 +132,13 @@ export default function StoreCartDropdown({
                   >
                     <Link
                       href={`${product.storeBasePath}/${product.slug}`}
-                      className="relative aspect-square overflow-hidden"
+                      className="block overflow-hidden"
                     >
-                      <Image
+                      <StoreProductImage
                         src={product.imageSrc}
+                        fallbackSrc={product.fallbackImageSrc}
                         alt={product.imageAlt}
-                        fill
                         sizes="64px"
-                        className="object-contain p-1"
                       />
                     </Link>
 

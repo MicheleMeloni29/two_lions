@@ -1,6 +1,6 @@
-import Image from "next/image";
 import Link from "next/link";
 import AddToCartButton from "./AddToCartButton";
+import StoreProductImage from "./StoreProductImage";
 import type { StoreProduct } from "./types";
 
 type StoreProductCardProps = {
@@ -42,15 +42,13 @@ export default function StoreProductCard({
         aria-label={openProductLabel ? `${openProductLabel}: ${product.name}` : product.name}
         className="flex flex-1 flex-col focus:outline-none"
       >
-        <div className="relative aspect-square w-full overflow-hidden bg-[color:var(--color-primary)]/[0.02] sm:aspect-[4/3]">
-          <Image
-            src={product.imageSrc}
-            alt={product.imageAlt}
-            fill
-            sizes="(min-width: 1280px) 30vw, (min-width: 768px) 45vw, 48vw"
-            className="object-contain p-2 transition-transform duration-500 ease-out group-hover:scale-105 sm:p-3 md:p-4"
-          />
-        </div>
+        <StoreProductImage
+          src={product.imageSrc}
+          fallbackSrc={product.fallbackImageSrc}
+          alt={product.imageAlt}
+          sizes="(min-width: 1280px) 30vw, (min-width: 768px) 45vw, 48vw"
+          className="transition-transform duration-500 ease-out group-hover:scale-105"
+        />
 
         <div className="flex flex-1 flex-col justify-between gap-2 pt-3 md:gap-3 md:pt-4">
           <h3 className="font-change-serif-bold line-clamp-2 text-center text-[0.82rem] leading-[1.15] tracking-[0.02em] text-[color:var(--color-primary)] transition-colors duration-300 group-hover:text-[color:var(--color-thirdary)] sm:text-[0.95rem] md:line-clamp-none md:text-[1.12rem] md:leading-[1.08] md:tracking-[0.03em]">

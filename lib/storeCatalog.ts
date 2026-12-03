@@ -34,6 +34,7 @@ function buildCatalogFormatItem(
     slug: f.slug,
     name: `${product.name} (${displayLabel})`,
     imageSrc: f.imageSrc || product.imageSrc,
+    fallbackImageSrc: f.fallbackImageSrc || product.fallbackImageSrc,
     price: f.price,
     amountCents: f.amountCents,
     isDiscounted: Boolean(f.isDiscounted),
@@ -146,6 +147,7 @@ export function mergeLiveProductsIntoCatalog(
         matchedFormat?.id ??
         baseItem.id,
       imageSrc: matchedFormat?.imageSrc || match.imageSrc || baseItem.imageSrc,
+      fallbackImageSrc: baseItem.imageSrc,
       price: nextPrice,
       amountCents: nextAmountCents,
       inStock: matchedFormat?.inStock ?? match.inStock ?? baseItem.inStock,

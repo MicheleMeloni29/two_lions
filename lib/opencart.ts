@@ -56,13 +56,27 @@ function isRealOpenCartImage(url: string): boolean {
   return url.length > 0 && !/no_image|placeholder/i.test(url);
 }
 
+function stripOpenCartImageCachePath(pathname: string): string {
+  if (!/\/image\/cache\//i.test(pathname)) {
+    return pathname;
+  }
+  return pathname
+    .replace(/\/image\/cache\//i, "/image/")
+    .replace(/-\d+x\d+(?=\.[a-z0-9]+$)/i, "");
+}
+
 function normalizeOpenCartImageUrl(rawUrl: string): string {
   const cleaned = rawUrl.replace(/&amp;/g, "&").trim();
   if (!cleaned) return "";
-  try {
-    return new URL(cleaned, OPENCART_API_URL).toString();
-  } catch {
+  if (/^\/(Food&Beverage|Parfum_Bottles|Breda2026_Merch)\//.test(cleaned)) {
     return cleaned;
+  }
+  try {
+    const resolved = new URL(cleaned, OPENCART_API_URL);
+    resolved.pathname = stripOpenCartImageCachePath(resolved.pathname);
+    return resolved.toString();
+  } catch {
+    return stripOpenCartImageCachePath(cleaned);
   }
 }
 
@@ -970,6 +984,13 @@ export async function getOpenCartProducts(
         ) {
           let mapped: StoreProduct[] = data.products.map((p) => {
             const displayName = normalizeProductDisplayName(p.name, p.slug);
+            const normalizedImageSrc = normalizeOpenCartImageUrl(p.imageSrc || "");
+            const normalizedFormats = p.formats?.map((f) => ({
+              ...f,
+              ...(f.imageSrc
+                ? { imageSrc: normalizeOpenCartImageUrl(f.imageSrc) }
+                : {}),
+            }));
             return {
               id: p.id,
               slug: p.slug,
@@ -982,9 +1003,9 @@ export async function getOpenCartProducts(
               fullDescription: Array.isArray(p.fullDescription)
                 ? p.fullDescription
                 : [p.shortDescription],
-              imageSrc: p.imageSrc,
+              imageSrc: normalizedImageSrc,
               imageAlt: displayName,
-              formats: p.formats,
+              formats: normalizedFormats,
               inStock:
                 typeof p.inStock === "boolean"
                   ? p.inStock

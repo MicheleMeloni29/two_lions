@@ -48,6 +48,7 @@ function mergeFormats(
       ...(matchLocal ?? {}),
       ...liveFmt,
       imageSrc: liveFmt.imageSrc || matchLocal?.imageSrc,
+      fallbackImageSrc: matchLocal?.imageSrc ?? matchLocal?.fallbackImageSrc,
       price:
         liveFmt.price && liveFmt.price !== "00,00€"
           ? liveFmt.price
@@ -130,6 +131,7 @@ export default function StoreCatalogContent({
             ? liveProd.inStock !== false && hasAvailableFormat
             : liveProd.inStock,
         imageSrc: liveProd.imageSrc || localMatch.imageSrc,
+        fallbackImageSrc: localMatch.imageSrc,
         formats: mergedFormats,
       };
       const resolved = resolveDisplayPrice(mergedBase, lang);

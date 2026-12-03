@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import StoreCartDropdown from "@/components/store/StoreCartDropdown";
+import StoreProductImage from "@/components/store/StoreProductImage";
 import CompactHeader from "@/components/UI/CompactHeader";
 import { useStoreCart } from "@/hooks/useStoreCart";
 import { useLiveOpenCartProducts } from "@/hooks/useLiveOpenCartProducts";
@@ -99,15 +99,12 @@ export default function StoreCheckoutContent({
                   key={product.slug}
                   className="grid grid-cols-[4.25rem_minmax(0,1fr)_auto] items-center gap-3 border border-[color:var(--color-primary)]/10 bg-white p-3.5 shadow-[0_24px_70px_rgba(31,39,92,0.08)] sm:grid-cols-[5rem_minmax(0,1fr)_auto] sm:gap-4 sm:p-4 md:grid-cols-[6rem_minmax(0,1fr)_auto] md:p-5"
                 >
-                  <div className="relative aspect-square overflow-hidden bg-[color:var(--color-primary)]/[0.02] md:bg-transparent">
-                    <Image
-                      src={product.imageSrc}
-                      alt={product.imageAlt}
-                      fill
-                      sizes="(min-width: 768px) 96px, (min-width: 640px) 80px, 68px"
-                      className="object-contain p-1.5"
-                    />
-                  </div>
+                  <StoreProductImage
+                    src={product.imageSrc}
+                    fallbackSrc={product.fallbackImageSrc}
+                    alt={product.imageAlt}
+                    sizes="(min-width: 768px) 96px, (min-width: 640px) 80px, 68px"
+                  />
 
                   <div className="min-w-0 space-y-1.5 sm:space-y-2">
                     <p className="font-change-serif-bold line-clamp-2 text-[0.92rem] leading-[1.12] tracking-[0.02em] text-[color:var(--color-primary)] sm:text-[1rem] md:line-clamp-none md:text-[1.1rem] md:leading-[1.08]">

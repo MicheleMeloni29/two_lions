@@ -30,6 +30,7 @@ export type StoreProductFormat = {
   price: string;
   amountCents: number;
   imageSrc?: string;
+  fallbackImageSrc?: string;
   code?: string;
   sizeLabel?: string;
   packLabel?: string;
@@ -50,6 +51,7 @@ export type StoreProduct = {
   shortDescription: string;
   fullDescription: string[];
   imageSrc: string;
+  fallbackImageSrc?: string;
   imageAlt: string;
   quantity?: number;
   inStock?: boolean;

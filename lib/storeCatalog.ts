@@ -27,10 +27,12 @@ function buildCatalogFormatItem(
   const displayLabel = lang
     ? localizeFormatOrPackLabel(f.label, lang)
     : f.label;
+  const resolvedEan = f.ean?.trim() || product.ean?.trim() || undefined;
   return {
     ...product,
     id: f.id,
     code: f.code ?? product.code ?? f.id,
+    ...(resolvedEan ? { ean: resolvedEan } : {}),
     slug: f.slug,
     name: `${product.name} (${displayLabel})`,
     imageSrc: f.imageSrc || product.imageSrc,
@@ -138,6 +140,13 @@ export function mergeLiveProductsIntoCatalog(
           ? match.amountCents
           : baseItem.amountCents;
 
+    const resolvedEan =
+      matchedFormat?.ean?.trim() ||
+      (match.slug === baseItem.slug ? match.ean?.trim() : undefined) ||
+      baseItem.ean?.trim() ||
+      match.ean?.trim() ||
+      undefined;
+
     return {
       ...baseItem,
       code:
@@ -146,6 +155,7 @@ export function mergeLiveProductsIntoCatalog(
         baseItem.code ??
         matchedFormat?.id ??
         baseItem.id,
+      ...(resolvedEan ? { ean: resolvedEan } : {}),
       imageSrc: matchedFormat?.imageSrc || match.imageSrc || baseItem.imageSrc,
       fallbackImageSrc: baseItem.imageSrc,
       price: nextPrice,

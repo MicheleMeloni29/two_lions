@@ -144,11 +144,16 @@ export default function StoreCartDropdown({
 
                     <Link
                       href={`${product.storeBasePath}/${product.slug}`}
-                      className="min-w-0 space-y-2"
+                      className="min-w-0 space-y-1.5"
                     >
                       <p className="font-change-serif-bold text-[0.95rem] leading-[1.08] tracking-[0.02em] text-[color:var(--color-primary)]">
                         {product.name}
                       </p>
+                      {product.ean?.trim() ? (
+                        <p className="text-[10px] uppercase tracking-[0.16em] text-[color:var(--color-thirdary)]">
+                          EAN {product.ean.trim()}
+                        </p>
+                      ) : null}
                       <div className="flex items-center justify-between gap-3 text-[11px] uppercase tracking-[0.18em] text-[color:var(--color-secondary)]">
                         <span>
                           {labels.quantityLabel} {quantity}

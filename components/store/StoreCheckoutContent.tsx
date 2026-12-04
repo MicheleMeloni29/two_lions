@@ -116,6 +116,11 @@ export default function StoreCheckoutContent({
                         {product.code || product.id}
                       </p>
                     )}
+                    {product.ean?.trim() ? (
+                      <p className="text-[10px] uppercase tracking-[0.16em] text-[color:var(--color-secondary)]/85 sm:text-[11px]">
+                        EAN {product.ean.trim()}
+                      </p>
+                    ) : null}
                     <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--color-secondary)] sm:text-[12px] sm:tracking-[0.18em]">
                       {content.quantityLabel} {quantity}
                     </p>

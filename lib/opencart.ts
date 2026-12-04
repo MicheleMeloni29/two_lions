@@ -180,6 +180,15 @@ function parseOpenCartProductCode(html: string): string | undefined {
   return code || undefined;
 }
 
+function parseOpenCartProductEan(html: string): string | undefined {
+  const eanMatch = html.match(
+    /<li>\s*(?:EAN(?:-?13)?|Codice\s*EAN)\s*:([^<]+)<\/li>/i
+  );
+  if (!eanMatch) return undefined;
+  const ean = eanMatch[1].replace(/\s+/g, " ").trim();
+  return ean || undefined;
+}
+
 function parseOpenCartAvailability(html: string): boolean {
   const availMatch = html.match(
     /<li>\s*(?:Availability|Disponibilit(?:à|&agrave;|a))\s*:([^<]+)<\/li>/i
@@ -210,7 +219,8 @@ function parseOpenCartProductOptions(
   baseAmountCents: number,
   productInStock: boolean,
   forcedSize: ParsedSizeInfo | null,
-  productCode?: string
+  productCode?: string,
+  productEan?: string
 ): StoreProductFormat[] {
   const formBlock = html.match(/<form id="form-product">([\s\S]*?)<\/form>/i)?.[1];
   if (!formBlock) return [];
@@ -258,6 +268,7 @@ function parseOpenCartProductOptions(
       price: formatEuroFromCents(finalCents),
       amountCents: finalCents,
       ...(productCode ? { code: productCode } : {}),
+      ...(productEan ? { ean: productEan } : {}),
       ...(parts.sizeLabel ? { sizeLabel: parts.sizeLabel } : {}),
       ...(parts.packLabel ? { packLabel: parts.packLabel } : {}),
       isDiscounted: false,
@@ -276,6 +287,7 @@ function parseOpenCartProductOptions(
     amountCents: item.amountCents,
     ...(item.imageSrc ? { imageSrc: item.imageSrc } : {}),
     ...(item.code ? { code: item.code } : {}),
+    ...(item.ean ? { ean: item.ean } : {}),
     ...(item.sizeLabel ? { sizeLabel: item.sizeLabel } : {}),
     ...(item.packLabel ? { packLabel: item.packLabel } : {}),
     isDiscounted: item.isDiscounted,
@@ -298,6 +310,7 @@ async function fetchLiveOpenCartProductDetails(
   formats: StoreProductFormat[];
   inStock: boolean;
   productCode?: string;
+  productEan?: string;
 }> {
   try {
     const controller = new AbortController();
@@ -314,6 +327,7 @@ async function fetchLiveOpenCartProductDetails(
     const html = await res.text();
     const inStock = parseOpenCartAvailability(html);
     const productCode = parseOpenCartProductCode(html);
+    const productEan = parseOpenCartProductEan(html);
     let imageSrc: string | null = null;
     const popupBlock = html.match(
       /<div class="image[^"]*">([\s\S]*?)<\/div>/i
@@ -337,10 +351,11 @@ async function fetchLiveOpenCartProductDetails(
       baseAmountCents,
       inStock,
       effectiveSize,
-      productCode
+      productCode,
+      productEan
     );
 
-    return { imageSrc, formats, inStock, productCode };
+    return { imageSrc, formats, inStock, productCode, productEan };
   } catch {
     return { imageSrc: null, formats: [], inStock: false };
   }
@@ -553,6 +568,10 @@ async function fetchLiveOpenCartStoreParfums(
           ? {
               ...fmt,
               imageSrc: matchFmt.imageSrc || resolvedImageSrc,
+              ...(matchFmt.code ? { code: matchFmt.code } : {}),
+              ...(matchFmt.ean || detail.productEan
+                ? { ean: matchFmt.ean || detail.productEan }
+                : {}),
               price: matchFmt.price || fmt.price,
               amountCents: matchFmt.amountCents || fmt.amountCents,
               inStock: detail.inStock && matchFmt.inStock,
@@ -561,6 +580,8 @@ async function fetchLiveOpenCartStoreParfums(
           : {
               ...fmt,
               imageSrc: fmt.imageSrc || resolvedImageSrc,
+              ...(detail.productCode ? { code: detail.productCode } : {}),
+              ...(detail.productEan ? { ean: detail.productEan } : {}),
               inStock: detail.inStock,
               quantity: detail.inStock ? 50 : 0,
             };
@@ -568,6 +589,7 @@ async function fetchLiveOpenCartStoreParfums(
       return {
         ...product,
         ...(detail.productCode ? { code: detail.productCode } : {}),
+        ...(detail.productEan ? { ean: detail.productEan } : {}),
         imageSrc: resolvedImageSrc,
         formats: nextFormats,
         inStock: detail.inStock,
@@ -647,6 +669,7 @@ function groupSplitBeerProducts(products: StoreProduct[]): StoreProduct[] {
                 price: rawItem.price,
                 amountCents: rawItem.amountCents,
                 ...(rawItem.code ? { code: rawItem.code } : {}),
+                ...(rawItem.ean ? { ean: rawItem.ean } : {}),
                 isDiscounted: Boolean(rawItem.isDiscounted),
                 inStock: rawItem.inStock !== false && rawItem.amountCents > 0,
                 quantity: rawItem.quantity ?? 0,
@@ -656,6 +679,7 @@ function groupSplitBeerProducts(products: StoreProduct[]): StoreProduct[] {
     const itemFormats = rawFormats.map((f) => ({
       ...f,
       imageSrc: f.imageSrc || rawItem.imageSrc,
+      ...(!f.ean && rawItem.ean ? { ean: rawItem.ean } : {}),
     }));
 
     const existing = groupedBySlug.get(canonical.slug);
@@ -889,6 +913,7 @@ async function fetchLiveOpenCartStoreBeers(
             price: product.price,
             amountCents: product.amountCents,
             ...(detail.productCode ? { code: detail.productCode } : {}),
+            ...(detail.productEan ? { ean: detail.productEan } : {}),
             isDiscounted: false,
             inStock: formatInStock,
             quantity: formatInStock ? 50 : 0,
@@ -899,6 +924,7 @@ async function fetchLiveOpenCartStoreBeers(
           product.formats?.map((f) => ({
             ...f,
             ...(detail.productCode ? { code: detail.productCode } : {}),
+            ...(detail.productEan ? { ean: detail.productEan } : {}),
             inStock: detail.inStock && f.amountCents > 0,
             quantity: detail.inStock && f.amountCents > 0 ? 50 : 0,
           })) ?? [];
@@ -908,6 +934,7 @@ async function fetchLiveOpenCartStoreBeers(
       const formatsWithImage = nextFormats.map((f) => ({
         ...f,
         imageSrc: f.imageSrc || resolvedImageSrc,
+        ...(!f.ean && detail.productEan ? { ean: detail.productEan } : {}),
       }));
       const hasFormatInStock = formatsWithImage.some(
         (f) => f.inStock && f.amountCents > 0
@@ -918,6 +945,7 @@ async function fetchLiveOpenCartStoreBeers(
       return {
         ...product,
         ...(detail.productCode ? { code: detail.productCode } : {}),
+        ...(detail.productEan ? { ean: detail.productEan } : {}),
         imageSrc: resolvedImageSrc,
         formats: formatsWithImage,
         inStock: productInStock,
@@ -985,12 +1013,20 @@ export async function getOpenCartProducts(
           let mapped: StoreProduct[] = data.products.map((p) => {
             const displayName = normalizeProductDisplayName(p.name, p.slug);
             const normalizedImageSrc = normalizeOpenCartImageUrl(p.imageSrc || "");
-            const normalizedFormats = p.formats?.map((f) => ({
-              ...f,
-              ...(f.imageSrc
-                ? { imageSrc: normalizeOpenCartImageUrl(f.imageSrc) }
-                : {}),
-            }));
+            const productEan = p.ean?.trim() || undefined;
+            const productCode = p.code?.trim() || undefined;
+            const normalizedFormats = p.formats?.map((f) => {
+              const formatEan = f.ean?.trim() || productEan;
+              const formatCode = f.code?.trim() || productCode;
+              return {
+                ...f,
+                ...(formatCode ? { code: formatCode } : {}),
+                ...(formatEan ? { ean: formatEan } : {}),
+                ...(f.imageSrc
+                  ? { imageSrc: normalizeOpenCartImageUrl(f.imageSrc) }
+                  : {}),
+              };
+            });
             return {
               id: p.id,
               slug: p.slug,
@@ -998,6 +1034,8 @@ export async function getOpenCartProducts(
               name: displayName,
               amountCents: p.amountCents,
               price: p.price,
+              ...(productCode ? { code: productCode } : {}),
+              ...(productEan ? { ean: productEan } : {}),
               isDiscounted: Boolean(p.isDiscounted),
               shortDescription: p.shortDescription,
               fullDescription: Array.isArray(p.fullDescription)

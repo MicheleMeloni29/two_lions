@@ -49,6 +49,7 @@ function mergeFormats(
       ...liveFmt,
       imageSrc: liveFmt.imageSrc || matchLocal?.imageSrc,
       fallbackImageSrc: matchLocal?.imageSrc ?? matchLocal?.fallbackImageSrc,
+      ean: liveFmt.ean?.trim() || matchLocal?.ean?.trim() || undefined,
       price:
         liveFmt.price && liveFmt.price !== "00,00€"
           ? liveFmt.price
@@ -123,6 +124,7 @@ export default function StoreCatalogContent({
       const mergedBase: StoreProduct = {
         ...localMatch,
         code: liveProd.code ?? localMatch.code,
+        ean: liveProd.ean?.trim() || localMatch.ean?.trim() || undefined,
         price: liveProd.price,
         amountCents: liveProd.amountCents,
         quantity: liveProd.quantity,

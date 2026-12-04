@@ -241,6 +241,7 @@ export default function StoreProductDetailContent({
               ...liveFmt,
               imageSrc: liveFmt.imageSrc || matchLocal?.imageSrc,
               fallbackImageSrc: matchLocal?.imageSrc ?? matchLocal?.fallbackImageSrc,
+              ean: liveFmt.ean?.trim() || matchLocal?.ean?.trim() || undefined,
               price:
                 liveFmt.price && liveFmt.price !== "00,00€"
                   ? liveFmt.price
@@ -258,6 +259,7 @@ export default function StoreProductDetailContent({
     return {
       ...localizedProduct,
       code: activeLiveProduct.code ?? localizedProduct.code,
+      ean: activeLiveProduct.ean?.trim() || localizedProduct.ean?.trim() || undefined,
       price: activeLiveProduct.price,
       amountCents: activeLiveProduct.amountCents,
       quantity: activeLiveProduct.quantity,

@@ -58,6 +58,7 @@ class Products extends \Opencart\System\Engine\Controller {
                 p.product_id,
                 p.model,
                 p.sku,
+                p.ean,
                 p.price,
                 p.quantity,
                 p.image,
@@ -203,6 +204,8 @@ class Products extends \Opencart\System\Engine\Controller {
                 }
             }
 
+            $eanValue = trim((string)($row['ean'] ?? ''));
+
             // Costruzione opzioni formato (es. 50 ml, 10 ml o 33cl, 50cl)
             $formats = [];
             if (!empty($productOptions[$pId])) {
@@ -218,7 +221,7 @@ class Products extends \Opencart\System\Engine\Controller {
                         : number_format($finalPrice, 2, ',', '.') . "€";
                     $optSlugPart = strtolower(trim(preg_replace('/[^A-Za-z0-9]+/', '', $optLabel)));
 
-                    $formats[] = [
+                    $formatItem = [
                         'id'           => (!empty($row['model']) ? (string)$row['model'] : 'PROD-' . $pId) . '-' . strtoupper($optSlugPart),
                         'slug'         => $slug . '-' . $optSlugPart,
                         'label'        => $optLabel,
@@ -228,12 +231,16 @@ class Products extends \Opencart\System\Engine\Controller {
                         'inStock'      => ((int)$opt['quantity'] > 0),
                         'quantity'     => (int)$opt['quantity']
                     ];
+                    if ($eanValue !== '') {
+                        $formatItem['ean'] = $eanValue;
+                    }
+                    $formats[] = $formatItem;
                 }
             }
 
             $categoryName = !empty($row['category_name']) ? $row['category_name'] : 'Parfum';
 
-            $formattedProducts[] = [
+            $productItem = [
                 'id'               => !empty($row['model']) ? (string)$row['model'] : 'PROD-' . $pId,
                 'productId'        => $pId,
                 'slug'             => $slug,
@@ -251,6 +258,10 @@ class Products extends \Opencart\System\Engine\Controller {
                 'inStock'          => ((int)$row['quantity'] > 0),
                 'model'            => (string)$row['model']
             ];
+            if ($eanValue !== '') {
+                $productItem['ean'] = $eanValue;
+            }
+            $formattedProducts[] = $productItem;
         }
 
         // Ordinamento rigoroso per la categoria Parfum o Food & Beverage (Birra)

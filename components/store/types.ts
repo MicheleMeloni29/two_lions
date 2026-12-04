@@ -32,6 +32,7 @@ export type StoreProductFormat = {
   imageSrc?: string;
   fallbackImageSrc?: string;
   code?: string;
+  ean?: string;
   sizeLabel?: string;
   packLabel?: string;
   isDiscounted?: boolean;
@@ -47,6 +48,7 @@ export type StoreProduct = {
   amountCents: number;
   price: string;
   code?: string;
+  ean?: string;
   isDiscounted: boolean;
   shortDescription: string;
   fullDescription: string[];

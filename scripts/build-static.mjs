@@ -755,6 +755,14 @@ function oc_parse_product_code(string $html): ?string {
     return $code !== '' ? $code : null;
 }
 
+function oc_parse_product_ean(string $html): ?string {
+    if (!preg_match('/<li>\\s*(?:EAN(?:-?13)?|Codice\\s*EAN)\\s*:([^<]+)<\\/li>/i', $html, $m)) {
+        return null;
+    }
+    $ean = trim((string)preg_replace('/\\s+/', ' ', html_entity_decode($m[1], ENT_QUOTES, 'UTF-8')));
+    return $ean !== '' ? $ean : null;
+}
+
 function oc_parse_availability(string $html): bool {
     if (!preg_match('/<li>\\s*(?:Availability|Disponibilit(?:à|&agrave;|a))\\s*:([^<]+)<\\/li>/i', $html, $availM)) {
         return false;
@@ -776,6 +784,7 @@ function oc_parse_availability(string $html): bool {
 function oc_extract_detail_data(string $html, string $baseUrl, string $baseId, string $baseSlug, int $baseAmountCents, ?array $forcedSize = null): array {
     $inStock = oc_parse_availability($html);
     $productCode = oc_parse_product_code($html);
+    $productEan = oc_parse_product_ean($html);
     $imageSrc = null;
     if (preg_match('/<div class="image[^"]*">([\\s\\S]*?)<\\/div>/i', $html, $block)) {
         $popup = $block[1];
@@ -835,6 +844,7 @@ function oc_extract_detail_data(string $html, string $baseUrl, string $baseId, s
                     '_order'       => $parts['sortOrder'],
                 ];
                 if ($productCode !== null) $item['code'] = $productCode;
+                if ($productEan !== null) $item['ean'] = $productEan;
                 if ($parts['sizeLabel'] !== null) $item['sizeLabel'] = $parts['sizeLabel'];
                 if ($parts['packLabel'] !== null) $item['packLabel'] = $parts['packLabel'];
                 $parsed[] = $item;
@@ -853,6 +863,7 @@ function oc_extract_detail_data(string $html, string $baseUrl, string $baseId, s
         'formats'     => $formats,
         'inStock'     => $inStock,
         'productCode' => $productCode,
+        'productEan'  => $productEan,
     ];
 }
 
@@ -873,16 +884,24 @@ function oc_fetch_json_api(string $baseUrl, string $secret, string $cat, string 
                 $mapped = [];
                 foreach ($data['products'] as $p) {
                     $displayName = oc_normalize_display_name((string)($p['name'] ?? ''), (string)($p['slug'] ?? ''));
+                    $productEan = trim((string)($p['ean'] ?? ''));
+                    $productCode = trim((string)($p['code'] ?? ''));
                     $formats = $p['formats'] ?? null;
                     if (is_array($formats)) {
                         foreach ($formats as &$fmt) {
                             if (!empty($fmt['imageSrc'])) {
                                 $fmt['imageSrc'] = oc_normalize_image_url((string)$fmt['imageSrc'], $baseUrl);
                             }
+                            if ($productEan !== '' && empty($fmt['ean'])) {
+                                $fmt['ean'] = $productEan;
+                            }
+                            if ($productCode !== '' && empty($fmt['code'])) {
+                                $fmt['code'] = $productCode;
+                            }
                         }
                         unset($fmt);
                     }
-                    $mapped[] = [
+                    $mappedItem = [
                         'id'               => $p['id'],
                         'slug'             => $p['slug'],
                         'category'         => $p['category'],
@@ -898,6 +917,9 @@ function oc_fetch_json_api(string $baseUrl, string $secret, string $cat, string 
                         'inStock'          => isset($p['inStock']) ? (bool)$p['inStock'] : ((int)($p['quantity'] ?? 0) > 0),
                         'quantity'         => (int)($p['quantity'] ?? 0),
                     ];
+                    if ($productCode !== '') $mappedItem['code'] = $productCode;
+                    if ($productEan !== '') $mappedItem['ean'] = $productEan;
+                    $mapped[] = $mappedItem;
                 }
                 return $mapped;
             }
@@ -1031,6 +1053,10 @@ function oc_fetch_live_beers(string $baseUrl, string $lang): array {
             if ($productCode !== null) {
                 $items[$ocId]['code'] = $productCode;
             }
+            $productEan = $detail['productEan'] ?? null;
+            if ($productEan !== null) {
+                $items[$ocId]['ean'] = $productEan;
+            }
             $effectiveSize = $forcedSize ?? ($productCode !== null ? oc_detect_beer_size($productCode) : null);
             $detailInStock = !empty($detail['inStock']);
 
@@ -1052,6 +1078,9 @@ function oc_fetch_live_beers(string $baseUrl, string $lang): array {
                 if ($productCode !== null) {
                     $fmtItem['code'] = $productCode;
                 }
+                if ($productEan !== null) {
+                    $fmtItem['ean'] = $productEan;
+                }
                 $items[$ocId]['formats'] = [$fmtItem];
             } else {
                 foreach ($items[$ocId]['formats'] as &$fmt) {
@@ -1061,6 +1090,9 @@ function oc_fetch_live_beers(string $baseUrl, string $lang): array {
                     if ($productCode !== null) {
                         $fmt['code'] = $productCode;
                     }
+                    if ($productEan !== null) {
+                        $fmt['ean'] = $productEan;
+                    }
                 }
                 unset($fmt);
             }
@@ -1069,6 +1101,9 @@ function oc_fetch_live_beers(string $baseUrl, string $lang): array {
             foreach ($items[$ocId]['formats'] as &$fmt) {
                 if (empty($fmt['imageSrc']) && $resolvedImg !== '') {
                     $fmt['imageSrc'] = $resolvedImg;
+                }
+                if ($productEan !== null && empty($fmt['ean'])) {
+                    $fmt['ean'] = $productEan;
                 }
             }
             unset($fmt);
@@ -1276,6 +1311,9 @@ function oc_fetch_live_parfums(string $baseUrl, string $lang): array {
             if (!empty($detail['productCode'])) {
                 $items[$ocId]['code'] = $detail['productCode'];
             }
+            if (!empty($detail['productEan'])) {
+                $items[$ocId]['ean'] = $detail['productEan'];
+            }
             $resolvedImg = (string)($items[$ocId]['imageSrc'] ?? '');
             $detailInStock = !empty($detail['inStock']);
             $items[$ocId]['inStock'] = $detailInStock;
@@ -1283,6 +1321,12 @@ function oc_fetch_live_parfums(string $baseUrl, string $lang): array {
             foreach ($items[$ocId]['formats'] as &$fmt) {
                 if (empty($fmt['imageSrc']) && $resolvedImg !== '') {
                     $fmt['imageSrc'] = $resolvedImg;
+                }
+                if (!empty($detail['productCode']) && empty($fmt['code'])) {
+                    $fmt['code'] = $detail['productCode'];
+                }
+                if (!empty($detail['productEan']) && empty($fmt['ean'])) {
+                    $fmt['ean'] = $detail['productEan'];
                 }
                 $fmt['inStock'] = $detailInStock;
                 $fmt['quantity'] = $detailInStock ? 50 : 0;

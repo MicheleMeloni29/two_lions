@@ -281,7 +281,7 @@ function LoginForm() {
             isDark ? "text-[color:var(--color-white)]/55" : "text-stone-400"
           }`}
         >
-          Two Lions © {new Date().getFullYear()}
+          Two Lions © 2010
         </span>
       </div>
     </motion.div>

@@ -68,7 +68,6 @@ export default function Footer() {
   const pathname = usePathname();
   const { lang } = useSiteLanguage();
   const content = footerContent[lang];
-  const year = new Date().getFullYear();
 
   // Non mostrare il footer nell'area riservata /admin
   if (pathname?.startsWith("/admin")) {
@@ -136,7 +135,7 @@ export default function Footer() {
         </div>
 
         <div className="flex flex-col gap-3 pt-4 text-[11px] uppercase tracking-[0.18em] text-[color:rgba(248,248,248,0.54)] sm:flex-row sm:items-center sm:justify-between sm:text-[12px]">
-          <p>{year} Two Lions International</p>
+          <p>2010 Two Lions International</p>
           <p>{content.rights}</p>
           <p>{content.chairmanOffice}</p>
           <Link

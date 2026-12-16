@@ -373,33 +373,6 @@ export default function StoreProductDetailContent({
   const { badges, specSectionTitle, specCards, storyParagraphs } =
     parseProductDetails(product.fullDescription, lang);
 
-  const renderProductHeading = (asMainHeading: boolean) => {
-    const TitleTag = asMainHeading ? "h1" : "div";
-    return (
-      <div className="space-y-3">
-        <TitleTag
-          {...(!asMainHeading ? { role: "heading", "aria-level": 1 } : {})}
-          className="font-change-serif-bold text-[1.85rem] leading-[1.06] tracking-[0.015em] text-[color:var(--color-primary)] sm:text-[2.6rem] md:text-[3.2rem]"
-        >
-          {product.name}
-        </TitleTag>
-
-        {badges.length > 0 && (
-          <div className="flex flex-wrap gap-2 pt-1">
-            {badges.map((badge) => (
-              <span
-                key={badge}
-                className="inline-flex items-center border border-[color:var(--color-primary)]/15 bg-neutral-50 px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.15em] text-[color:var(--color-primary)] sm:text-[11px]"
-              >
-                {badge}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  };
-
   return (
     <main className="min-h-screen bg-white text-primary">
       <CompactHeader
@@ -423,37 +396,35 @@ export default function StoreProductDetailContent({
         }
       />
 
-      <section className="px-3.5 pb-16 pt-24 sm:px-6 sm:pb-20 sm:pt-28 md:px-8 md:pb-24 md:pt-32 xl:px-14 xl:pb-28 xl:pt-36">
+      <section className="px-4 pb-14 pt-20 sm:px-6 sm:pb-20 sm:pt-24 md:px-8 md:pb-24 md:pt-28 xl:px-14 xl:pb-28 xl:pt-36">
         <div className="mx-auto max-w-7xl">
-          {/* Mobile/Tablet (< xl): prima Torna allo Store + Titolo + Pillole */}
-          <div className="mb-5 space-y-5 xl:hidden">
+          {/* Mobile/Tablet (< xl): link discreto per tornare allo store */}
+          <div className="mb-3 xl:hidden">
             <Link
               href={storeBasePath}
-              className="inline-flex w-fit items-center gap-2.5 border border-[color:var(--color-primary)]/15 bg-white px-3.5 py-2.5 text-[11px] font-medium uppercase tracking-[0.2em] text-[color:var(--color-primary)] transition hover:border-[color:var(--color-primary)] hover:bg-[color:var(--color-primary)] hover:text-white"
+              className="inline-flex w-fit items-center gap-2 py-1 text-[11px] font-medium uppercase tracking-[0.18em] text-[color:var(--color-primary)]/75 transition hover:text-[color:var(--color-primary)]"
             >
               <span aria-hidden="true">&larr;</span>
               <span>{content.backToStoreLabel}</span>
             </Link>
-
-            {renderProductHeading(true)}
           </div>
 
-          <div className="grid gap-6 sm:gap-8 lg:gap-10 xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] xl:items-start">
-            {/* COLONNA SINISTRA: Foto del Prodotto (Sticky su desktop) */}
+          <div className="grid gap-5 sm:gap-7 lg:gap-10 xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] xl:items-start">
+            {/* COLONNA SINISTRA: Foto del Prodotto (compatta sopra la piega su mobile, sticky su desktop) */}
             <div className="xl:sticky xl:top-32">
               <StoreProductImage
                 src={currentImageSrc}
                 fallbackSrc={currentFallbackImageSrc}
                 alt={product.imageAlt}
                 priority
-                sizes="(min-width: 1280px) 42vw, (min-width: 640px) 70vw, 100vw"
-                containerClassName="mx-auto max-w-[26rem] xl:max-w-none"
+                sizes="(min-width: 1280px) 42vw, (min-width: 640px) 70vw, 88vw"
+                containerClassName="mx-auto max-w-[18.5rem] sm:max-w-[23rem] xl:max-w-none"
                 className="transition-transform duration-700 hover:scale-[1.03]"
               />
             </div>
 
-            {/* COLONNA DESTRA: Dettagli, Formati, Acquisto e Descrizione COMPLETA */}
-            <div className="space-y-6 border border-[color:var(--color-primary)]/10 bg-white p-6 shadow-[0_24px_70px_rgba(31,39,92,0.08)] sm:space-y-7 sm:p-8 md:p-10">
+            {/* COLONNA DESTRA: Titolo, Prezzo, Formati, Acquisto e Descrizione */}
+            <div className="space-y-5 bg-white pt-1 sm:space-y-6 xl:space-y-7 xl:border xl:border-[color:var(--color-primary)]/10 xl:p-10 xl:shadow-[0_24px_70px_rgba(31,39,92,0.08)]">
               {/* Pulsante Torna allo Store Desktop */}
               <Link
                 href={storeBasePath}
@@ -463,36 +434,49 @@ export default function StoreProductDetailContent({
                 <span>{content.backToStoreLabel}</span>
               </Link>
 
-              {/* Titolo e Badge visibili qui su Desktop */}
-              <div className="hidden xl:block">
-                {renderProductHeading(false)}
-              </div>
+              {/* Titolo, Prezzo e Badge (su mobile: Titolo -> Prezzo -> Badge compatti; su desktop: Titolo -> Badge -> Prezzo) */}
+              <div className="flex flex-col gap-2.5 xl:gap-3">
+                <h1 className="font-change-serif-bold text-[1.65rem] leading-[1.08] tracking-[0.015em] text-[color:var(--color-primary)] sm:text-[2.4rem] md:text-[2.8rem] xl:text-[3.2rem]">
+                  {product.name}
+                </h1>
 
-              {/* Prezzo e Descrizione Breve Introduttiva */}
-              <div className="space-y-3">
-                <p className="font-change-serif-bold text-2xl tracking-tight text-[color:var(--color-primary)] sm:text-3xl">
+                {badges.length > 0 && (
+                  <div className="order-3 flex flex-wrap gap-1.5 pt-0.5 xl:order-2 xl:gap-2 xl:pt-1">
+                    {badges.map((badge) => (
+                      <span
+                        key={badge}
+                        className="inline-flex items-center border border-[color:var(--color-primary)]/15 bg-neutral-50 px-2 py-0.5 text-[9.5px] font-medium uppercase tracking-[0.13em] text-[color:var(--color-primary)] sm:px-2.5 sm:py-1 sm:text-[11px] sm:tracking-[0.15em]"
+                      >
+                        {badge}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <p className="font-change-serif-bold order-2 text-[1.55rem] leading-none tracking-tight text-[color:var(--color-thirdary)] sm:text-3xl xl:order-3 xl:pt-2 xl:text-[color:var(--color-primary)]">
                   {currentPrice}
                 </p>
-
-                <p className="pt-1 text-[14px] leading-relaxed text-[color:var(--color-secondary)] sm:text-[15px]">
-                  {product.shortDescription}
-                </p>
               </div>
+
+              {/* Descrizione Breve Introduttiva su Desktop (prima dei formati) */}
+              <p className="hidden text-[15px] leading-relaxed text-[color:var(--color-secondary)] xl:block">
+                {product.shortDescription}
+              </p>
 
               {/* SELEZIONE FORMATI (es. 50 ml / 10 ml oppure 33 cl / 50 cl) & CONFEZIONI */}
               {product.formats &&
                 (product.formats.length > 1 || hasPackOptions) && (
-                  <div className="space-y-4 border-y border-[color:var(--color-primary)]/10 py-5">
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[color:var(--color-thirdary)]">
+                  <div className="space-y-4 border-y border-[color:var(--color-primary)]/10 py-4 xl:py-5">
+                    <div className="space-y-2.5 xl:space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-[color:var(--color-thirdary)] sm:text-[11px] sm:tracking-[0.22em]">
                           {content.formatLabel ||
                             (lang === "it"
                               ? "Seleziona Formato"
                               : "Select Size")}
                         </p>
                         {activeFormat && (
-                          <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-[color:var(--color-primary)]">
+                          <span className="text-[10.5px] font-medium uppercase tracking-[0.16em] text-[color:var(--color-primary)] sm:text-[11px] sm:tracking-[0.18em]">
                             {lang === "it" ? "Scelto:" : "Selected:"}{" "}
                             <strong className="font-semibold">
                               {localizeFormatOrPackLabel(
@@ -505,7 +489,7 @@ export default function StoreProductDetailContent({
                       </div>
 
                       {hasPackOptions ? (
-                        <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+                        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:gap-3">
                           {sizeGroups.map((group) => {
                             const isSelected =
                               group.sizeLabel === activeSizeLabel;
@@ -524,7 +508,7 @@ export default function StoreProductDetailContent({
                                   }
                                 }}
                                 className={cn(
-                                  "flex cursor-pointer flex-col items-center justify-center border px-6 py-3.5 text-center transition-all duration-300 sm:min-w-[8.5rem]",
+                                  "flex cursor-pointer flex-col items-center justify-center border px-4 py-3 text-center transition-all duration-300 sm:min-w-[8.5rem] sm:px-6 sm:py-3.5",
                                   isSelected
                                     ? "border-[color:var(--color-primary)] bg-[color:var(--color-primary)] text-white shadow-md ring-1 ring-[color:var(--color-primary)]"
                                     : "border-[color:var(--color-primary)]/20 bg-white text-[color:var(--color-primary)] hover:border-[color:var(--color-thirdary)] hover:bg-neutral-50"
@@ -538,7 +522,7 @@ export default function StoreProductDetailContent({
                           })}
                         </div>
                       ) : (
-                        <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+                        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:gap-3">
                           {product.formats.map((format) => {
                             const isSelected =
                               activeFormat?.slug === format.slug;
@@ -550,7 +534,7 @@ export default function StoreProductDetailContent({
                                   setSelectedFormatSlug(format.slug)
                                 }
                                 className={cn(
-                                  "flex cursor-pointer flex-col items-center justify-center border px-6 py-3.5 text-center transition-all duration-300 sm:min-w-[8.5rem]",
+                                  "flex cursor-pointer flex-col items-center justify-center border px-4 py-3 text-center transition-all duration-300 sm:min-w-[8.5rem] sm:px-6 sm:py-3.5",
                                   isSelected
                                     ? "border-[color:var(--color-primary)] bg-[color:var(--color-primary)] text-white shadow-md ring-1 ring-[color:var(--color-primary)]"
                                     : "border-[color:var(--color-primary)]/20 bg-white text-[color:var(--color-primary)] hover:border-[color:var(--color-thirdary)] hover:bg-neutral-50"
@@ -579,11 +563,11 @@ export default function StoreProductDetailContent({
                     </div>
 
                     {hasPackOptions && activeSizeFormats.length > 0 && (
-                      <div className="space-y-3 border-t border-[color:var(--color-primary)]/10 pt-4">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[color:var(--color-thirdary)]">
+                      <div className="space-y-2.5 border-t border-[color:var(--color-primary)]/10 pt-3.5 xl:space-y-3 xl:pt-4">
+                        <p className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-[color:var(--color-thirdary)] sm:text-[11px] sm:tracking-[0.22em]">
                           {lang === "it" ? "Confezione" : "Pack Size"}
                         </p>
-                        <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+                        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:gap-3">
                           {activeSizeFormats.map((format) => {
                             const isSelected =
                               activeFormat?.slug === format.slug;
@@ -599,7 +583,7 @@ export default function StoreProductDetailContent({
                                   setSelectedFormatSlug(format.slug)
                                 }
                                 className={cn(
-                                  "flex cursor-pointer flex-col items-center justify-center border px-6 py-3.5 text-center transition-all duration-300 sm:min-w-[8.5rem]",
+                                  "flex cursor-pointer flex-col items-center justify-center border px-4 py-3 text-center transition-all duration-300 sm:min-w-[8.5rem] sm:px-6 sm:py-3.5",
                                   isSelected
                                     ? "border-[color:var(--color-primary)] bg-[color:var(--color-primary)] text-white shadow-md ring-1 ring-[color:var(--color-primary)]"
                                     : "border-[color:var(--color-primary)]/20 bg-white text-[color:var(--color-primary)] hover:border-[color:var(--color-thirdary)] hover:bg-neutral-50"
@@ -630,7 +614,7 @@ export default function StoreProductDetailContent({
                 )}
 
               {/* AZIONE DI ACQUISTO (Pulsante Carrello) */}
-              <div className="space-y-2 pt-1">
+              <div className="pt-0.5 xl:pt-1">
                 <AddToCartButton
                   productSlug={cartSlug}
                   idleLabel={content.addToCartLabel}
@@ -645,12 +629,12 @@ export default function StoreProductDetailContent({
                         ? "In arrivo"
                         : "Coming soon"
                   }
-                  className="w-full sm:w-fit sm:min-w-[16rem]"
+                  className="w-full py-3.5 text-[11px] tracking-[0.2em] sm:w-fit sm:min-w-[16rem] sm:py-3"
                 />
               </div>
 
               {/* DESCRIZIONE COMPLETA & SCHEDA TECNICA STRUTTURATA */}
-              <div className="space-y-5 border-t border-[color:var(--color-primary)]/10 pt-6">
+              <div className="space-y-4 border-t border-[color:var(--color-primary)]/10 pt-5 xl:space-y-5 xl:pt-6">
                 <div className="flex items-center gap-2">
                   <div className="h-px w-6 bg-[color:var(--color-thirdary)]" />
                   <p className="text-[11px] font-semibold uppercase tracking-[0.25em] text-[color:var(--color-thirdary)] sm:text-[12px]">
@@ -661,8 +645,15 @@ export default function StoreProductDetailContent({
                   </p>
                 </div>
 
+                {/* Descrizione breve su Mobile/Tablet (< xl), subito dopo Acquista */}
+                {product.shortDescription && (
+                  <p className="text-[13.5px] font-medium leading-relaxed text-[color:var(--color-primary)] sm:text-[14.5px] xl:hidden">
+                    {product.shortDescription}
+                  </p>
+                )}
+
                 {/* Paragrafi del racconto prodotto */}
-                <div className="space-y-3.5">
+                <div className="space-y-3 xl:space-y-3.5">
                   {storyParagraphs.map((paragraph: string, idx: number) => (
                     <p
                       key={`${product.slug}-story-${idx}`}
@@ -673,18 +664,18 @@ export default function StoreProductDetailContent({
                   ))}
                 </div>
 
-                {/* SCHEDA TECNICA A 3 COLONNE (Piramide Olfattiva o Scheda Birra) */}
+                {/* SCHEDA TECNICA (pulita su mobile, box su desktop) */}
                 {specCards.length > 0 && (
-                  <div className="mt-6 space-y-3 rounded-none border border-[color:var(--color-primary)]/10 bg-neutral-50/60 p-4 sm:p-5">
+                  <div className="mt-4 space-y-2.5 border-t border-[color:var(--color-primary)]/10 pt-4 xl:mt-6 xl:space-y-3 xl:border xl:bg-neutral-50/60 xl:p-5">
                     <span className="block text-[10px] font-semibold uppercase tracking-[0.25em] text-[color:var(--color-primary)] sm:text-[11px]">
                       {specSectionTitle}
                     </span>
 
-                    <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-3">
+                    <div className="divide-y divide-[color:var(--color-primary)]/10 sm:grid sm:grid-cols-3 sm:gap-3 sm:divide-y-0 sm:pt-1">
                       {specCards.map((card) => (
                         <div
                           key={card.title}
-                          className="space-y-1 border border-[color:var(--color-primary)]/10 bg-white p-3.5 shadow-2xs"
+                          className="space-y-1 py-2.5 first:pt-1 last:pb-0 sm:border sm:border-[color:var(--color-primary)]/10 sm:bg-white sm:p-3.5 sm:shadow-2xs"
                         >
                           <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-[color:var(--color-thirdary)]">
                             {card.title}
